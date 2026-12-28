@@ -65,6 +65,8 @@ async function lookup(name,network){
  finally{if(id===lookupId)$('lookupBtn').disabled=false}
 }
 $('lookup').onsubmit=e=>{e.preventDefault();lookup($('account').value.trim(),$('network').value)}
+let mateStats=null
+fetch('./mate1_stats.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{mateStats=d;refresh()}).catch(()=>{})
 function hitRate(a,over){
  let value=null,source='',note=''
  if(a&&!over){
@@ -78,16 +80,25 @@ function hitRate(a,over){
    value=100/(1+Math.exp(-logit));source='Elo’ya göre tahmin';note=rating<(platform?425:1000)||rating>2250?'Veri aralığı dışında · '+rating:rating+' · '+$('pace').selectedOptions[0].text
   }
  }
- $('rate').textContent=value===null?(over||!rating?'—':'…'):'%'+value.toLocaleString('tr',{maximumFractionDigits:1})
+ const legal=over?[]:board.moves({verbose:true})
+ const mates=legal.filter(m=>m.san.endsWith('#'))
+ if(mates.length&&legal.length>1){
+  const bucket=Math.floor(rating/200)*200
+  const group=rating&&mateStats?.[$('network').selectedIndex+':'+$('pace').value+':'+bucket]
+  value=group&&group.n>=30?100*group.hits/group.n:null
+  source=group&&group.n>=30?'Matı bulanlar · '+group.n+' konum':'Tek hamlede mat · yeterli veri yok'
+  note=rating?bucket+'–'+(bucket+199)+' Elo':'Puan seç'
+ }
+ $('rate').textContent=value===null?(over||!rating||mates.length?'—':'…'):'%'+value.toLocaleString('tr',{maximumFractionDigits:1})
  $('origin').textContent=source
  $('count').textContent=note
  $('percent').style.width=(value||0)+'%'
  const alternatives=a&&!over?(results||[]).filter(x=>x.depth===a.depth&&(a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20)):[]
  const total=board.moves().length,k=alternatives.length
- const estimate=value===null||!k?null:total===1?100:value+(100-value)*(k-1)/(total-1)
+ const estimate=mates.length?value:value===null||!k?null:total===1?100:value+(100-value)*(k-1)/(total-1)
  if($('equivalent'))$('equivalent').textContent=estimate===null?'—':'%'+estimate.toLocaleString('tr',{maximumFractionDigits:1})
  if($('equivalentCount'))$('equivalentCount').textContent=k?k+' yakın hamle · incelenen '+(results||[]).length:''
- if($('difficulty'))$('difficulty').textContent=!k?'—':total===1?'Zorunlu hamle':k>=3?'Birden fazla iyi seçenek':k===2?'İki yakın seçenek':'Tek öne çıkan seçenek'
+ if($('difficulty'))$('difficulty').textContent=mates.length?'Tek hamlede mat':!k?'—':total===1?'Zorunlu hamle':k>=3?'Birden fazla iyi seçenek':k===2?'İki yakın seçenek':'Tek öne çıkan seçenek'
 }
 function init(text,sample=false){
  const game=new Chess(),fen=text.includes('/')&&/^[prnbqkPRNBQK1-8/]+ [wb] /.test(text)
