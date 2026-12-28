@@ -1,0 +1,10 @@
+Stockfish.js lite single 17.1, GPLv3 (Copying.txt)
+https://www.npmjs.com/package/stockfish/v/17.1.0
+https://github.com/nmrugg/stockfish.js
+chess.js 1.4.0 (chess-license.txt)
+Chess pieces: Cburnett, Wikimedia Commons, CC BY-SA 3.0
+https://creativecommons.org/licenses/by-sa/3.0/
+Aggregate data: Lichess games, Mitchell J, https://www.kaggle.com/datasets/datasnaek/chess
+Chess.com: https://www.kaggle.com/datasets/adityajha1504/chesscom-user-games-60000-games
+Platform logistic models, Stockfish 17.1 depth 8 single PV, separate random held-out positions.
+Lichess: 6329 train / 1582 test. Chess.com: 6334 train / 1583 test.
