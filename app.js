@@ -75,13 +75,19 @@ function hitRate(a,over){
   else if(move){   const ply=(Number(board.fen().split(' ')[5])-1)*2+Number(board.turn()==='b')
    const features=[1,Math.log(choices.length),Math.min(ply,80)/40,ply<12,board.isCheck(),!!move.captured,/[+#]/.test(move.san),...Array.from('pnbrq',p=>p===move.piece),mode==='bullet',mode==='rapid',(rating-1500)/500]
    const logit=features.reduce((acc,f,i)=>acc+weights[i]*f,0)
-   value=100/(1+Math.exp(-logit));source='Elo’ya göre tahmin';note=rating<(platform?425:1000)||rating>2250?'Az veri · '+rating:rating+' · '+$('pace').selectedOptions[0].text
+   value=100/(1+Math.exp(-logit));source='Elo’ya göre tahmin';note=rating<(platform?425:1000)||rating>2250?'Veri aralığı dışında · '+rating:rating+' · '+$('pace').selectedOptions[0].text
   }
  }
  $('rate').textContent=value===null?(over||!rating?'—':'…'):'%'+value.toLocaleString('tr',{maximumFractionDigits:1})
  $('origin').textContent=source
  $('count').textContent=note
  $('percent').style.width=(value||0)+'%'
+ const alternatives=a&&!over?(results||[]).filter(x=>x.depth===a.depth&&(a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20)):[]
+ const total=board.moves().length,k=alternatives.length
+ const estimate=value===null||!k?null:total===1?100:value+(100-value)*(k-1)/(total-1)
+ if($('equivalent'))$('equivalent').textContent=estimate===null?'—':'%'+estimate.toLocaleString('tr',{maximumFractionDigits:1})
+ if($('equivalentCount'))$('equivalentCount').textContent=k?k+' yakın hamle · incelenen '+(results||[]).length:''
+ if($('difficulty'))$('difficulty').textContent=!k?'—':total===1?'Zorunlu hamle':k>=3?'Birden fazla iyi seçenek':k===2?'İki yakın seçenek':'Tek öne çıkan seçenek'
 }
 function init(text,sample=false){
  const game=new Chess(),fen=text.includes('/')&&/^[prnbqkPRNBQK1-8/]+ [wb] /.test(text)
@@ -159,7 +165,7 @@ function render(){
  const d=$('detail'),over=board.isGameOver(),mate=board.isCheckmate(),a=results?.[0]
  hitRate(a,over)
  $('score').textContent=over?(mate?'Mat':'½–½'):a?fmt(a):'…'
- $('best').textContent=a?'En iyi hamle: '+a.moves[0]:over?'Oyun sonu':'Hesaplanıyor…'
+ $('best').textContent=a?'Motorun ilk tercihi: '+a.moves[0]:over?'Oyun sonu':'Hesaplanıyor…'
  $('depth').textContent=a?'Derinlik '+a.depth:''
  const cp=mate?-10000:a?(a.mate?Math.sign(a.value)*10000:a.value):0
  $('fill').style.height=(50+49*Math.tanh(cp*(board.turn()==='w'?1:-1)/500))+'%'
