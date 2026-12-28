@@ -91,7 +91,7 @@ function init(text,sample=false){
  const hdr=game.getHeaders()
  original=moves.slice();baseFen=moves[0]?.before||game.fen();fork=null;history=moves;positions=[moves[0]?.before||game.fen(),...moves.map(m=>m.after)]
  players=sample?['Paul Morphy','Duke & Count']:[hdr.White==='?'?'Beyaz':hdr.White||'Beyaz',hdr.Black==='?'?'Siyah':hdr.Black||'Siyah']
- $('event').textContent=sample?'Opera Oyunu · 1858':fen?'FEN':moves.length+' yarım hamle'
+ $('event').textContent=sample?'Opera Oyunu · 1858':fen?(text===new Chess().fen()?'Başlangıç konumu':'FEN'):moves.length+' yarım hamle'
  rebuild()
  show(sample?20:Math.max(0,moves.length-1))
 }
@@ -387,4 +387,4 @@ for(const [id,path] of Object.entries({flip:'M4 8h16l-4-4m4 12H4l4 4',start:'M6 
  $(id).innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg>'
 }
 
-archive([demo],'',true)
+archive([new Chess().fen()])
