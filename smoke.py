@@ -1,0 +1,35 @@
+"""Run with playwright and Chromium while serving on port 8766."""
+from playwright.sync_api import sync_playwright
+import os
+
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=os.getenv("CHROME"),args=["--no-sandbox","--no-proxy-server"])
+    page=browser.new_page(viewport={"width":390,"height":844})
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.set_default_timeout(8000)
+    page.goto('http://127.0.0.1:8766/')
+    page.select_option('#pace','blitz')
+    page.fill('#elo','2100')
+    page.press('#elo','Tab')
+    page.wait_for_selector('#rateTitle:text("En sık")')
+    print(page.inner_text('#observed'))
+    page.click('#open')
+    page.fill('#entry','1. f3 e5 2. g4 Qh4# 0-1')
+    page.click('#load')
+    page.wait_for_selector('#origin:text("5824/7958")')
+    print(page.inner_text('#origin'),page.inner_text('#rate'))
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.select_option('#clock',':low')
+    assert '5824/7958' not in page.inner_text('#origin')
+    page.fill('#elo','4000')
+    page.press('#elo','Tab')
+    assert page.inner_text('#rate')=='—'
+    page.select_option('#network','Chess.com')
+    assert page.inner_text('#rate')=='—'
+    page.select_option('#network','Lichess')
+    page.select_option('#pace','classical')
+    page.click('#prev')
+    page.wait_for_selector('#depth:text("14")')
+    assert not errors,errors
+    browser.close()

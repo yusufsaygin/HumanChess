@@ -52,7 +52,7 @@ async function lookup(name,network){
   const data=await (await request(url)).json()
   if(id!==lookupId)return
   const ratings={}
-  for(const mode of ['rapid','blitz','bullet']){
+  for(const mode of ['rapid','blitz','bullet','classical']){
    const perf=data.perfs?.[mode]
    const v=li?(perf?.games?perf.rating:null):data['chess_'+mode]?.last?.rating
    if(Number.isFinite(v))ratings[mode]=v
@@ -65,41 +65,76 @@ async function lookup(name,network){
  finally{if(id===lookupId)$('lookupBtn').disabled=false}
 }
 $('lookup').onsubmit=e=>{e.preventDefault();lookup($('account').value.trim(),$('network').value)}
-let mateStats=null
-fetch('./mate1_stats.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{mateStats=d;refresh()}).catch(()=>{})
-function hitRate(a,over){
- let value=null,source='',note=''
- if(a&&!over){
-  const choices=board.moves({verbose:true}),move=choices.find(m=>m.lan===a.uci)
-  const platform=$('network').selectedIndex,weights=models[platform],mode=$('pace').value
-  if(choices.length===1){value=100;source='Tek yasal hamle'}
-  else if(!rating){source='Puan seç'}
-  else if(move){   const ply=(Number(board.fen().split(' ')[5])-1)*2+Number(board.turn()==='b')
-   const features=[1,Math.log(choices.length),Math.min(ply,80)/40,ply<12,board.isCheck(),!!move.captured,/[+#]/.test(move.san),...Array.from('pnbrq',p=>p===move.piece),mode==='bullet',mode==='rapid',(rating-1500)/500]
-   const logit=features.reduce((acc,f,i)=>acc+weights[i]*f,0)
-   value=100/(1+Math.exp(-logit));source='Elo’ya göre tahmin';note=rating<(platform?425:1000)||rating>2250?'Veri aralığı dışında · '+rating:rating+' · '+$('pace').selectedOptions[0].text
-  }
- }
- const legal=over?[]:board.moves({verbose:true})
- const mates=legal.filter(m=>m.san.endsWith('#'))
- if(mates.length&&legal.length>1){
-  const bucket=Math.floor(rating/200)*200
-  const group=rating&&mateStats?.[$('network').selectedIndex+':'+$('pace').value+':'+bucket]
-  value=group&&group.n>=30?100*group.hits/group.n:null
-  source=group&&group.n>=30?'Matı bulanlar · '+group.n+' konum':'Tek hamlede mat · yeterli veri yok'
-  note=rating?bucket+'–'+(bucket+199)+' Elo':'Puan seç'
- }
- $('rate').textContent=value===null?(over||!rating||mates.length?'—':'…'):'%'+value.toLocaleString('tr',{maximumFractionDigits:1})
- $('origin').textContent=source
- $('count').textContent=note
- $('percent').style.width=(value||0)+'%'
- const alternatives=a&&!over?(results||[]).filter(x=>x.depth===a.depth&&(a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20)):[]
- const total=board.moves().length,k=alternatives.length
- const estimate=mates.length?value:value===null||!k?null:total===1?100:value+(100-value)*(k-1)/(total-1)
- if($('equivalent'))$('equivalent').textContent=estimate===null?'—':'%'+estimate.toLocaleString('tr',{maximumFractionDigits:1})
- if($('equivalentCount'))$('equivalentCount').textContent=k?k+' yakın hamle · incelenen '+(results||[]).length:''
- if($('difficulty'))$('difficulty').textContent=mates.length?'Tek hamlede mat':!k?'—':total===1?'Zorunlu hamle':k>=3?'Birden fazla iyi seçenek':k===2?'İki yakın seçenek':'Tek öne çıkan seçenek'
+let humanStats=null, loadFailed=false
+fetch('./human_stats.json').then(r=>{if(!r.ok)throw Error();return r.json()})
+ .then(d=>{humanStats=d;refresh()}).catch(()=>{loadFailed=true;refresh()})
+$('clock').onchange=refresh
+const pct=x=>'%'+(100*x).toLocaleString('tr',{maximumFractionDigits:1})
+function interval(h,n){
+ const z=1.96,p=h/n,d=1+z*z/n,mid=(p+z*z/(2*n))/d
+ const delta=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d
+ return h+'/'+n+' · %95 GA '+pct(Math.max(0,mid-delta))+'–'+pct(Math.min(1,mid+delta))
 }
+function hitRate(a,over){
+ const mode=$('pace').value,low=Math.floor(rating/200)*200,key=mode+':'+low
+ const data=humanStats?.platforms?.[$('network').value]
+ const choices=over?[]:board.moves({verbose:true})
+ const n=choices.length,ply=(Number(board.fen().split(' ')[5])-1)*2+Number(board.turn()==='b')
+ const mate=choices.some(m=>m.san.endsWith('#'))?1:a?.mate&&a.value>=2&&a.value<=4&&a.depth>=12?a.value:0
+ const clock=$('clock').value
+ const band=low+'–'+(low+199)+' · '+mode
+ const missing=loadFailed?'Veri yüklenemedi':!humanStats?'Yükleniyor…':!rating?'Puan seç':!data?'Bu platform için veri yok':'Yetersiz veri'
+ const get=kind=>{
+   const row=rating&&data?.[kind]?.[key+(kind.startsWith('mate')?clock:'')]
+   return row&&row.n>=data.meta.min_bucket?row:null
+ }
+ const book=rating&&baseFen===new Chess().fen()&&index<10&&data?.book?.[key+'|'+history.slice(0,index).map(m=>m.san).join(' ')]
+ const opening=book&&book[0]>=30&&!mate&&!over
+ let title='İlk tercih · grup oranı',source=missing,info='',value=null,eq=null,basis=missing
+ if(over){source='Oyun sonu';basis=''}
+ else if(n===1){value=eq=1;source=basis='Tek yasal hamle'}
+ else if(opening){
+   const [total,top]=book
+   title='En sık oynanan · '+top[0][0]
+   value=top[0][1]/total
+   source=interval(top[0][1],total)
+   info=top.map(([m,h])=>m+' '+pct(h/total)).join('  ·  ')
+   basis='Açılış tercihleri'
+ }else if(mate){
+   const row=get('mate'+mate)
+   title=mate+' hamlede mat · ilk adım'
+   if(row){value=eq=row.hits/row.n;source=interval(row.hits,row.n);basis=mate===1?'Tüm fırsatlar':'Analizli maçlar'}
+ }else{
+   const first=get('first'),near=get('equivalent')
+   if(first){value=first.hits/first.n;source=interval(first.hits,first.n)}
+   if(near){eq=near.hits/near.n;basis=interval(near.hits,near.n)}
+   if(a&&a.depth===8&&first&&near){
+     const k=results.filter(x=>a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20).length
+     const features=[1,Math.log(n),k/5,k===1,Math.min(ply,80)/40,board.isCheck(),(rating-1500)/500,mode==='bullet',mode==='rapid',mode==='classical']
+     for(const kind of ['first','equivalent']){
+       const model=data[kind+'Model'],range=model?.ranges[mode]
+       if(range&&rating>=range[0]&&rating<=range[1]){
+         const logit=features.reduce((s,x,i)=>s+x*model.weights[i],0)
+         info+=(kind==='first'?' İlk tercih ':' Yakın dâhil ')+pct(1/(1+Math.exp(-logit)))
+       }
+     }
+     if(info)info='Model tahmini (D8) ·'+info
+     predictions.set(board.fen()+key+':'+rating,info)
+   }
+   if(data&&first)info=predictions.get(board.fen()+key+':'+rating)||''
+ }
+ $('rateTitle').textContent=title
+ $('rate').textContent=value===null?'—':pct(value)
+ $('percent').style.width=(value||0)*100+'%'
+ $('origin').textContent=source
+ $('equivalent').textContent=eq===null?'—':pct(eq)
+ $('equivalentCount').textContent=basis
+ $('difficulty').textContent=mate?'M'+mate:opening?'Açılış':n>1?n+' yasal hamle':''
+ $('count').textContent=rating&&data&&!over?band:''
+ $('observed').textContent=info
+ $('clock').hidden=!mate||n<2
+}
+const predictions=new Map()
 function init(text,sample=false){
  const game=new Chess(),fen=text.includes('/')&&/^[prnbqkPRNBQK1-8/]+ [wb] /.test(text)
  if(fen)game.load(text);else game.loadPgn(text)
@@ -159,7 +194,7 @@ function analyze(){
  w.onmessage=({data:s})=>{
  if(id!==serial)return
  if(s==='uciok'){send('setoption name MultiPV value 5');send('isready')}
- if(s==='readyok'){send('position fen '+board.fen());send('go depth 12')}
+ if(s==='readyok'){send('position fen '+board.fen());send('go depth 14')}
  const m=s.match(/^info depth (\d+).*?multipv (\d+) score (cp|mate) (-?\d+).*? pv (.+)/)
  if(m){
  const [,depth,n,kind,v,pv]=m,game=new Chess(board.fen()),moves=[]

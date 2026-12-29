@@ -45,7 +45,6 @@ def run(args):
         ["node", str(next(ROOT.glob("stockfish*single*.js")))]
     )
     output = []
-    mate_rows = []
     try:
         for site, mode, w, b, moves in rows:
             board = chess.Board()
@@ -61,14 +60,6 @@ def run(args):
                 continue
             analysis = e.analyse(board, chess.engine.Limit(depth=8))
             best = analysis["pv"][0]
-            mates = []
-            for candidate in list(board.legal_moves):
-                board.push(candidate)
-                if board.is_checkmate():
-                    mates.append(candidate)
-                board.pop()
-            if mates:
-                mate_rows.append([site, mode, w if i % 2 == 0 else b, played in mates])
             output.append(
                 [
                     site,
@@ -85,7 +76,7 @@ def run(args):
             )
     finally:
         e.quit()
-    return output, mate_rows
+    return output
 
 
 if __name__ == "__main__":
@@ -97,19 +88,6 @@ if __name__ == "__main__":
     with mp.Pool(args.workers) as pool:
         chunks = pool.map(run, [(k, rows[k::7]) for k in range(7)])
     with gzip.open("rebuilt.jsonl.gz", "wt") as f:
-        for chunk, _ in chunks:
+        for chunk in chunks:
             for row in chunk:
                 print(json.dumps(row), file=f)
-
-    with gzip.open("mate1.jsonl.gz", "wt") as f:
-        for _, chunk in chunks:
-            for row in chunk:
-                print(json.dumps(row), file=f)
-    groups = {}
-    for _, chunk in chunks:
-        for site, mode, rating, success in chunk:
-            key = f"{site}:{mode}:{rating // 200 * 200}"
-            entry = groups.setdefault(key, {"n": 0, "hits": 0})
-            entry["n"] += 1
-            entry["hits"] += int(success)
-    (ROOT / "mate1_stats.json").write_text(json.dumps(groups, indent=2))

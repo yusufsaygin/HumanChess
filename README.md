@@ -1,65 +1,51 @@
 # HumanChess
 
-A chess analysis board that puts two questions side by side: how good is the position, and how likely is a player at a given rating to find the engine’s first choice?
+Turkish post-game analysis board with Stockfish 17.1 Lite. Serve the repository with
+`python -m http.server 8766 --bind 127.0.0.1` and open http://127.0.0.1:8766/.
+Select Lichess, a speed and a rating. Use **Oyun ekle** for PGN, FEN, profiles or the Opera Game.
 
-## Run locally
+## Published sample
 
-Download the repository, unzip it, and run this command from the directory containing index.html:
+[January 2024 Lichess rated standard games](https://database.lichess.org/) (CC0).
+First 500,000 eligible distinct games in the archive prefix, with clock tags and no marked bots.
+This contiguous window can overrepresent particular hours and repeat players. Ratings are Lichess
+Glicko-2, grouped in 200-point intervals. No transfer to FIDE or Chess.com.
+The board supports Chess.com imports but has no published Chess.com rates.
+Counts refer to decisions, not unique people. Wilson 95% intervals are approximate because observations
+can be correlated. Groups below 30 are hidden. Missing values never mean zero.
 
-    python3 -m http.server 8000 --bind 127.0.0.1
+- Opening book: 11,888 move prefixes by band and tempo with at least 30 observations, up to ten plies. Four leading choices use the full denominator.
+- M1: 193,597 opportunities including misses. Enumerate all legal mates before each played decision with at least two legal moves. No observation for resignation or flagging before a move.
+- M2, M3, M4: 13,287, 11,104 and 9,548 opportunities in the subset with Lichess engine annotations. Count a first move that retains a winning mate at the same or shorter reported distance, or immediately mates. This is a selected sample, not proof of optimal play or completion. Clock splits use the mover's previous post-move clock at a 10-second threshold.
+- First choice and equivalent: sample one ply by game URL digest from each of the first 30,000 eligible games, skip forced moves and M1, take the first 12,000 surviving positions. Stockfish 17.1 Lite depth 8, MultiPV 5. Allow 20 centipawns or identical mate distance. When all five qualify, separately search an unlisted played move. This is approximate. Live depth 14 may rank moves differently.
+- Large percentages are observed group rates across positions. Separate logistic estimates use depth 8 line counts, legal move count, ply, check, speed and rating. No individual prediction outside the central 95% of training ratings per supported speed. Classical has limited coverage.
 
-Open http://127.0.0.1:8000. No build step or API key is required. The interface is in Turkish.
+## Validation
 
-## Try it
+One held-out fold by mover identity (9,528 train and 2,472 test). Opponents and positions may recur. Acceptance requires at least 1,000 test rows, better Brier than the training mean and ten-bin calibration error at most 0.03. The holdout also serves for acceptance, with no external validation.
 
-- Start with the Opera Game or import a PGN or FEN under **Oyun ekle**.
-- Select Lichess or Chess.com and choose Rapid, Blitz or Bullet. Public account and game lookups require internet access. Chess.com imports search the last three active months.
-- Adjust the rating or look up an account. Click an engine line or move a piece to explore alternatives. Use **Ana oyuna dön** to return.
-- Select **Oyuncu** to scan the loaded games for moves losing at least one pawn at depth 10.
+| Target | AUC | Brier | Constant Brier | Calibration error |
+|---|---:|---:|---:|---:|
+| First | .6462 | .2127 | .2262 | .0176 |
+| Equivalent incl. first | .6512 | .2301 | .2489 | .0214 |
 
-## What the percentage means
+decisions.jsonl contains [legal, qualifying lines, ply, check, rating, speed, mover fold, first, equivalent].
+human_stats.json contains counts, model weights, metrics and source fingerprint. No raw player identifiers are included.
 
-Separate logistic regressions for Lichess and Chess.com estimate how often a move matches Stockfish's top choice. Inputs include rating, legal move count, game phase, check, capture and piece type. A username supplies a rating, not a personal playing-style model.
+## Rebuild
 
-The training labels use Stockfish depth 8. The board uses depth 12 with five principal variations, so the chosen move can differ. Lichess training data covers slower games and has no independent speed adjustment. Extreme ratings are underrepresented. A different move may be equally strong.
+Use Python 3.12, Node.js and a C++17 compiler. Put [chess.hpp](https://github.com/Disservin/chess-library/blob/master/include/chess.hpp) in the parent directory (SHA256 8fe32a50b9a4ceab155ed357230679067d9331867dc433b126631f3360b20a26).
+Run offline builds before starting the local server. Keep temporary inputs private.
 
-The fitted coefficients are in app.js. The training features, labels and scripts are included. Raw game archives are downloaded separately. See credits.txt, Copying.txt and chess-license.txt for data sources and third-party notices.
+```sh
+python -m pip install -r requirements.txt
+curl -fL -r 0-209715199 https://database.lichess.org/standard/lichess_db_standard_rated_2024-01.pgn.zst -o ../jan.zst
+g++ -std=c++17 -O3 -I.. scan.cpp -o ../scan
+python check_scan.py ../jan.zst ../scan
+python sample.py ../jan.zst ../scan
+python measure.py measure 12000
+python measure.py publish 12000
+python -m unittest
+```
 
-Use for post-game study.
-
-## Reproduce the models
-
-For the browser app alone, skip this section. For training, use Python 3.12 and run the following in the repository root:
-
-    python3 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
-    python train.py
-    python -m unittest -v
-
-On Windows activate the environment with `.venv\Scripts\activate`. In Spyder, select this environment and run train.py. The default run only prints scores. Use `python train.py --update-app` to replace the coefficients in app.js.
-
-### Training data
-
-The included **positions.jsonl.gz** stores 15,828 feature rows with no player names or game IDs. Each line is a JSON array:
-
-    [platform, speed, rating, legal_moves, ply, in_check, capture, gives_check, piece, matched]
-
-Platform 0 is Lichess and 1 is Chess.com. Rating belongs to the side to move. Capture, check given and piece refer to the engine move. The label is true when it matches the played move. Rows are features, not reconstructable boards.
-
-One random decision is sampled per selected move sequence. Forced moves are excluded. A seeded shuffle holds out one fifth of each platform's rows. Players and opening positions may recur across splits. These scores measure depth-8 agreement, not performance against the live depth-12 engine. Lower Brier scores are better. The baseline always predicts the training set's match rate.
-
-| Platform | Train | Test | ROC AUC | Brier | Baseline Brier |
-|---|---:|---:|---:|---:|---:|
-| Lichess | 6329 | 1582 | 0.687 | 0.207 | 0.232 |
-| Chess.com | 6334 | 1583 | 0.686 | 0.197 | 0.221 |
-
-### Optional rebuild from original games
-
-Requires Node.js (tested with 24) and the Python environment above. Keep raw player records outside commits. Run these steps before starting a local server or put the CSVs in a separate directory outside the served folder.
-
-    python fetch_data.py
-    python prepare.py raw --workers 2
-    python train.py --data rebuilt.jsonl.gz
-
-If Kaggle requires a browser, download and extract [games.csv](https://www.kaggle.com/datasets/datasnaek/chess) and [club_games_data.csv](https://www.kaggle.com/datasets/adityajha1504/chesscom-user-games-60000-games) into raw/. SHA-256 hashes for the snapshots are in fetch_data.py. The preparation step uses the bundled Stockfish worker and may take several minutes. It never replaces the original training set.
+The tests retrain from the shipped rows. For the mobile UI test install Playwright and Chromium, start the server and run python smoke.py (optional CHROME executable path). The older train.py and positions.jsonl.gz are retained for regression tests only. build_stats.py also supports experimental PGNs separately. Do not mix experimental aggregates with the release. See credits.txt, Copying.txt and chess-license.txt for third-party notices.
