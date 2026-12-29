@@ -1,5 +1,7 @@
 # HumanChess
 
+[Maia‑3 • yöntem, gerçek maç karşılaştırması ve lisanslar](MAIA.md)
+
 Turkish post-game analysis board with Stockfish 17.1 Lite. Serve the repository with
 `python -m http.server 8766 --bind 127.0.0.1` and open http://127.0.0.1:8766/.
 Select Lichess or Chess.com, a speed and a rating. Use **Oyun ekle** for PGN, FEN, profiles or the Opera Game.

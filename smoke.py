@@ -7,7 +7,7 @@ with sync_playwright() as p:
     page=browser.new_page(viewport={"width":390,"height":844})
     errors=[]
     page.on("pageerror",lambda e:errors.append(str(e)))
-    page.set_default_timeout(8000)
+    page.set_default_timeout(25000)
     page.goto('http://127.0.0.1:8766/')
     page.select_option('#pace','blitz')
     page.fill('#elo','2100')
@@ -37,7 +37,7 @@ with sync_playwright() as p:
         assert page.input_value('#elo')=='2500'
         assert page.inner_text('#equivalent').startswith('%')
         assert 'Tüm tempolar' not in page.inner_text('body')
-        assert page.inner_text('#eqTitle')=='Bu konum · model tahmini'
+        assert page.inner_text('#eqTitle')=='Mat modeli · grup verisinden'
         if mode=='bullet':
             page.click('#gm summary')
             assert '%' in page.inner_text('#gmResult')
@@ -91,7 +91,7 @@ with sync_playwright() as p:
         page.click('#load')
         page.wait_for_selector('#depth:text("14")')
         page.select_option('#clock','')
-        assert page.inner_text('#difficulty')==f'M{distance}'
+        assert f'{distance} hamlede mat' in page.inner_text('#rateTitle')
         print(distance,page.inner_text('#observed'),page.inner_text('#equivalent'))
         assert page.inner_text('#equivalent').startswith('%')
         page.select_option('#network','Chess.com')

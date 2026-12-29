@@ -1,3 +1,4 @@
+import {near,difficulty} from './maia.mjs'
 import {reference} from './coverage.js'
 import {assess} from './motifs.js'
 import {Chess} from './chess.js'
@@ -9,7 +10,7 @@ const models=[[1.0203599188037105, -0.5981465049780492, -0.17820143207175804, 0.
 let rating=1500, accountData=null, lookupId=0
 const refresh=()=>{if(board)render()}
 function setRating(value,who){
- if(value>2500){who+=' · analiz sınırı 2500';value=2500}
+ if(value>2500){value=2500}
  rating=value
  $('identity').textContent=who
  $('scale').value=value||1500
@@ -103,6 +104,47 @@ function interval(h,n){
  const delta=z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n))/d
  return h+'/'+n+' · %95 GA '+pct(Math.max(0,mid-delta))+'–'+pct(Math.min(1,mid+delta))
 }
+let maiaWorker,maiaKey,policy,maiaFailed=false
+function failed(){
+ maiaWorker?.terminate()
+ maiaWorker=null
+ maiaFailed=true
+ render()
+}
+$('retryMaia').onclick=()=>{maiaFailed=false;maiaKey=null;render()}
+function forecast(over){
+ const fen=board.fen(),key=over||!rating?null:fen+'|'+rating
+ const approx=$('network').value==='Chess.com'
+ $('estimateTitle').textContent='Maia‑3 · '+(rating||'—')+(approx?' · yaklaşık':'')
+ $('maiaNote').textContent=(approx?'Chess.com puanı yaklaşık kullanılır. ':'')+'Lichess puanı · Tempo modele girmez.'
+ if(key!==maiaKey){
+   policy=null
+   maiaKey=key
+   if(key&&!maiaFailed){
+     try{
+       if(!maiaWorker){
+         maiaWorker=new Worker('./maia-worker.mjs',{type:'module'})
+         maiaWorker.onerror=failed
+         maiaWorker.onmessage=({data})=>{
+           if(data.error)return failed()
+           if(data.key===maiaKey){policy=data.policy;render()}
+         }
+       }
+       maiaWorker.postMessage({key,fen,rating,legal:board.moves({verbose:true}).map(m=>m.from+m.to+(m.promotion||''))})
+     }catch{failed()}
+   }
+ }
+ const good=policy&&results?near(results):null
+ const p=good?good.reduce((s,u)=>s+policy[u],0):null
+ $('estimate').textContent=p===null?'—':pct(p)
+ $('percent').style.width=(p||0)*100+'%'
+ $('difficulty').textContent=p===null?'':difficulty(p)
+ $('retryMaia').hidden=!maiaFailed||!key
+ $('maiaStatus').textContent=!key?(over?'Oyun sonu':'Puan seç'):maiaFailed?'Maia yüklenemedi':!policy?'Maia yükleniyor…':!results?'Motor bekleniyor…':
+   results[0].mate?'Aynı mat mesafesi · '+good.length+' hamle':'En iyi ve 0,20 piyon içindekiler · '+good.length+' hamle'
+ const next=history[index]
+ $('playedPolicy').textContent=policy&&next?'Oynanan '+next.san+' · '+pct(policy[next.from+next.to+(next.promotion||'')]):''
+}
 function hitRate(a,over){
  const mode=$('pace').value,low=Math.floor(rating/200)*200,key=mode+':'+low
  const site=$('network').value,cc=site==='Chess.com'
@@ -154,7 +196,7 @@ function hitRate(a,over){
    const depthLines=depthEight.get(position)
    if(depthLines&&first&&near){
      const a=depthLines[0]
-     const k=depthLines.filter(x=>a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20).length
+     const k=depthLines.slice(0,5).filter(x=>a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20).length
      const features=[1,Math.log(n),k/5,k===1,Math.min(ply,80)/40,board.isCheck(),(rating-1500)/500,mode==='bullet',mode==='rapid',mode==='classical']
      for(const kind of ['first','equivalent']){
        const model=data[kind+'Model'],range=model?.ranges[mode]
@@ -163,17 +205,17 @@ function hitRate(a,over){
          info+=(kind==='first'?' İlk tercih ':' Yakın dâhil ')+pct(1/(1+Math.exp(-logit)))
        }
      }
-     if(info)info='Model tahmini (D8) ·'+info
+     if(info)info='Grup modeli (D8) ·'+info
    }
  }
- $('eqTitle').textContent=mate&&n>1?'Bu konum · model tahmini':'Yakın hamle dâhil · grup oranı'
+ $('eqTitle').textContent=mate&&n>1?'Mat modeli · grup verisinden':'Yakın hamle dâhil · grup oranı'
  $('rateTitle').textContent=title
  $('rate').textContent=value===null?'—':pct(value)
- $('percent').style.width=(value||0)*100+'%'
+
  $('origin').textContent=source
  $('equivalent').textContent=eq===null?'—':pct(eq)
  $('equivalentCount').textContent=basis
- $('difficulty').textContent=mate?'M'+mate:opening?'Açılış':n>1?n+' yasal hamle':''
+
  $('count').textContent=rating&&data&&!over?band:''
  $('count').title='Ölçümün kapsadığı puanlar ve tempo'
  $('equivalent').closest('.equiv').hidden=!!(mate&&value!==null&&eq===null)
@@ -237,19 +279,23 @@ function show(i){
  timer=setTimeout(analyze,140)
 }
 function analyze(){
+ const count=board.moves().length
  const id=serial,w=worker=new Worker('./stockfish-17.1-lite-single-03e3232.js'),lines={}
  const send=s=>w.postMessage(s)
  w.onerror=()=>{$('detail').textContent='Motor başlatılamadı. Sayfayı yenileyin.'}
  w.onmessage=({data:s})=>{
  if(id!==serial)return
- if(s==='uciok'){send('setoption name MultiPV value 5');send('isready')}
+ if(s==='uciok'){send('setoption name MultiPV value '+count);send('isready')}
  if(s==='readyok'){send('position fen '+board.fen());send('go depth 14')}
  const m=s.match(/^info depth (\d+).*?multipv (\d+) score (cp|mate) (-?\d+).*? pv (.+)/)
  if(m){
  const [,depth,n,kind,v,pv]=m,game=new Chess(board.fen()),moves=[]
  for(const u of pv.trim().split(' ').slice(0,3)){try{moves.push(game.move(u).san)}catch{break}}
  lines[n]={pv:pv.trim().split(' '),uci:pv.split(' ')[0],depth:+depth,mate:kind==='mate',value:+v,moves}
- if(+n===Math.min(5,board.moves().length)){results=Object.values(lines);render()}
+ if(+n===count&&+depth>=6){
+   const batch=Object.values(lines)
+   if(batch.every(x=>x.depth===+depth)&&new Set(batch.map(x=>x.uci)).size===count){results=batch;render()}
+ }
  }
  if(s.startsWith('bestmove')){if(results)cache.set(board.fen(),results);w.terminate()}
  }
@@ -258,6 +304,7 @@ function analyze(){
 function fmt(x){let v=x.value*(board.turn()==='w'?1:-1);return x.mate?(v<0?'−':'')+'M'+Math.abs(v):(v>0?'+':'')+(v/100).toFixed(2)}
 function render(){
  const d=$('detail'),over=board.isGameOver(),mate=board.isCheckmate(),a=results?.[0]
+ forecast(over)
  hitRate(a,over)
  $('score').textContent=over?(mate?'Mat':'½–½'):a?fmt(a):'…'
  $('best').textContent=a?'Motorun ilk tercihi: '+a.moves[0]:over?'Oyun sonu':'Hesaplanıyor…'
@@ -266,7 +313,7 @@ function render(){
  $('fill').style.height=(50+49*Math.tanh(cp*(board.turn()==='w'?1:-1)/500))+'%'
  if(over){$('side').textContent='Oyun sonu';d.textContent=mate?(board.turn()==='w'?'Siyah kazandı':'Beyaz kazandı'):'Berabere';return}
  if(!a){d.textContent='';return}
- if(tab==='engine'){d.innerHTML=results.map(x=>'<button class="row line" data-uci="'+x.uci+'"><b>'+x.moves[0]+'</b><span>'+x.moves.slice(1).join(' ')+'</span><em>'+fmt(x)+'</em></button>').join('');if(results.length>3){const more=document.createElement('button');more.textContent=d.classList.contains('expanded')?'Daha az göster':'Tüm varyantlar';more.onclick=()=>{d.classList.toggle('expanded');render()};d.append(more)}return}
+ if(tab==='engine'){d.innerHTML=results.map(x=>'<button class="row line" data-uci="'+x.uci+'"><b>'+x.moves[0]+(policy?' · '+pct(policy[x.uci]):'')+'</b><span>'+x.moves.slice(1).join(' ')+'</span><em>'+fmt(x)+'</em></button>').join('');if(results.length>3){const more=document.createElement('button');more.textContent=d.classList.contains('expanded')?'Daha az göster':'Tüm varyantlar';more.onclick=()=>{d.classList.toggle('expanded');render()};d.append(more)}return}
 
 }
 for(const name of ['engine','profile'])$(name).onclick=()=>{tab=name;$('stats').hidden=name!=='profile';$('detail').hidden=name==='profile';for(const t of ['engine','profile'])$(t).classList.toggle('active',t===tab);render()}
