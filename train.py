@@ -55,13 +55,6 @@ def fit(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--data", type=Path, default=ROOT / "positions.jsonl.gz")
-    parser.add_argument("--update-app", action="store_true")
     args = parser.parse_args()
     models, metrics = fit(args.data)
     print(json.dumps(metrics, indent=2))
-    if args.update_app:
-        file = ROOT / "app.js"
-        lines = file.read_text(encoding="utf8").splitlines(keepends=True)
-        (idx,) = [i for i, line in enumerate(lines) if line.startswith("const models=")]
-        lines[idx] = "const models=" + json.dumps(models) + "\n"
-        file.write_text("".join(lines), encoding="utf8")

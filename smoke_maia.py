@@ -39,9 +39,19 @@ with sync_playwright() as p:
         page.click('#load')
         ready()
         page.wait_for_selector('#depth:text("14")')
-        assert 'mat mesafesi' in page.inner_text('#maiaStatus')
+        assert 'Kazancı koruyan' in page.inner_text('#maiaStatus')
+        assert 'En kısa mat' in page.inner_text('#fastMate')
         print(page.inner_text('#estimate'),page.inner_text('#difficulty'),page.inner_text('#playedPolicy'))
         if game.startswith('1.'):
             assert 'Qh4#' in page.inner_text('#playedPolicy')
     assert len(requests)==1
+    page.click('#open')
+    page.fill('#entry','7k/8/5KQ1/8/8/8/8/8 w - - 0 1')
+    page.click('#load')
+    ready()
+    page.wait_for_selector('#depth:text("14")')
+    assert 'M1' in page.inner_text('#fastMate')
+    def percent(id):
+        return float(page.inner_text(id).split('%')[-1].replace(',','.'))
+    assert percent('#estimate')>percent('#fastMate')
     browser.close()

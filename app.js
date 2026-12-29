@@ -1,4 +1,4 @@
-import {near,difficulty} from './maia.mjs'
+import {near,difficulty,shortest} from './maia.mjs?v=win1'
 import {reference} from './coverage.js'
 import {assess} from './motifs.js'
 import {Chess} from './chess.js'
@@ -6,11 +6,11 @@ const $=id=>document.getElementById(id)
 const demo='1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#'
 let positions,history,players,index,board,flipped=false,tab='engine',worker,timer,results,serial=0
 const cache=new Map()
-const models=[[1.0203599188037105, -0.5981465049780492, -0.17820143207175804, 0.09738229893875536, -0.16999349692519097, 1.4687593021564107, 0.7266270707677102, 0.08694080551370363, 0.12488753446438233, -0.040736978745720145, -0.0188845540968622, 0.041778208521230945, 0.0, 0.0, 0.36475071580666446], [1.363297538068237, -0.5686356754094151, -0.30511993902476947, -0.0019682361635763096, -0.0945881461531716, 1.5386686653890573, 0.6635198284520983, -0.13628124186947208, 0.031459811799412346, -0.23040549358594403, -0.1957650288817003, -0.2885575380574663, -0.2816259623228321, -0.06905482559666251, 0.2865211454301065]]
 let rating=1500, accountData=null, lookupId=0
 const refresh=()=>{if(board)render()}
 function setRating(value,who){
- if(value>2500){value=2500}
+ $('capNotice').textContent=value>2500?value+' puan, analiz için 2500 ile sınırlandı.':''
+ if(value>2500)value=2500
  rating=value
  $('identity').textContent=who
  $('scale').value=value||1500
@@ -29,7 +29,7 @@ function manual(v){
  setRating(v,'Manuel puan')
 }
 $('scale').oninput=e=>manual(+e.target.value)
-$('elo').onchange=e=>manual(Math.max(100,Math.min(2500,Math.round(+e.target.value||1500))))
+$('elo').onchange=e=>manual(Math.max(100,Math.round(+e.target.value||1500)))
 $('elo').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}}
 $('account').oninput=()=>{if(accountData||$('lookupBtn').disabled||$('identity').textContent.endsWith('· Maç puanı')){lookupId++;accountData=null;$('lookupBtn').disabled=false;setRating(null,'Yeni profil ara')}}
 $('pace').onchange=selectPace
@@ -135,13 +135,16 @@ function forecast(over){
    }
  }
  const good=policy&&results?near(results):null
- const p=good?good.reduce((s,u)=>s+policy[u],0):null
+ const mass=moves=>moves.reduce((s,u)=>s+policy[u],0)
+ const p=good?mass(good):null
+ const fast=good?shortest(results):[]
+ $('fastMate').textContent=fast.length?'En kısa mat (M'+results[0].value+') · '+pct(mass(fast)):''
  $('estimate').textContent=p===null?'—':pct(p)
  $('percent').style.width=(p||0)*100+'%'
  $('difficulty').textContent=p===null?'':difficulty(p)
  $('retryMaia').hidden=!maiaFailed||!key
  $('maiaStatus').textContent=!key?(over?'Oyun sonu':'Puan seç'):maiaFailed?'Maia yüklenemedi':!policy?'Maia yükleniyor…':!results?'Motor bekleniyor…':
-   results[0].mate?'Aynı mat mesafesi · '+good.length+' hamle':'En iyi ve 0,20 piyon içindekiler · '+good.length+' hamle'
+   (fast.length?'Kazancı koruyan':'En fazla 5 yüzde puan kayıp')+' · '+good.length+' hamle'
  const next=history[index]
  $('playedPolicy').textContent=policy&&next?'Oynanan '+next.san+' · '+pct(policy[next.from+next.to+(next.promotion||'')]):''
 }
@@ -218,7 +221,7 @@ function hitRate(a,over){
 
  $('count').textContent=rating&&data&&!over?band:''
  $('count').title='Ölçümün kapsadığı puanlar ve tempo'
- $('equivalent').closest('.equiv').hidden=!!(mate&&value!==null&&eq===null)
+ $('equivalent').closest('.equiv').hidden=!!opening||over||!!(mate&&value!==null&&eq===null)
  if(mate&&eq===null&&info)info='M'+mate+' · '+info
  $('observed').textContent=info
  $('clock').hidden=!mate||n<2

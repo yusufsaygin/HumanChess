@@ -1,0 +1,25 @@
+name: HumanChess tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt playwright
+      - run: python -m unittest discover
+      - run: node --test test_*.mjs
+      - run: python -m playwright install --with-deps chromium
+      - run: |
+          python -m http.server 8766 --bind 127.0.0.1 > /tmp/server.log 2>&1 &
+          trap 'kill $!' EXIT
+          python smoke.py
+          python smoke_maia.py

@@ -13,6 +13,8 @@ with sync_playwright() as p:
     page.fill('#elo','2100')
     page.press('#elo','Tab')
     page.wait_for_selector('#rateTitle:text("En sık")')
+    assert page.is_hidden('#equivalent')
+    assert 'Chess.com ile bağlantısı yoktur' in page.inner_text('#affiliation')
     print(page.inner_text('#observed'))
     page.click('#open')
     page.fill('#entry','1. f3 e5 2. g4 Qh4# 0-1')
@@ -31,6 +33,12 @@ with sync_playwright() as p:
     page.press('#elo','Tab')
     assert page.input_value('#elo')=='2500'
     assert page.input_value('#scale')=='2500'
+    assert '4000' in page.inner_text('#capNotice') and '2500' in page.inner_text('#capNotice')
+    page.fill('#elo','2499')
+    page.press('#elo','Tab')
+    assert not page.inner_text('#capNotice')
+    page.fill('#elo','2500')
+    page.press('#elo','Tab')
     page.select_option('#clock','')
     for mode in ('bullet','rapid','blitz','classical'):
         page.select_option('#pace',mode)
