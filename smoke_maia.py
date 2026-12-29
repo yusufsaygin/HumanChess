@@ -27,7 +27,7 @@ with sync_playwright() as p:
         print('first result',i,time.monotonic()-t)
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
         assert len(requests)==1
-    page.wait_for_selector('#depth:text("14")')
+    page.wait_for_selector('#depth:text("14")',state='attached')
     before=page.inner_text('#estimate')
     page.select_option('#pace','blitz')
     assert before==page.inner_text('#estimate')
@@ -38,7 +38,7 @@ with sync_playwright() as p:
         page.fill('#entry',game)
         page.click('#load')
         ready()
-        page.wait_for_selector('#depth:text("14")')
+        page.wait_for_selector('#depth:text("14")',state='attached')
         assert 'Kazancı koruyan' in page.inner_text('#maiaStatus')
         assert 'En kısa mat' in page.inner_text('#fastMate')
         print(page.inner_text('#estimate'),page.inner_text('#difficulty'),page.inner_text('#playedPolicy'))
@@ -49,7 +49,7 @@ with sync_playwright() as p:
     page.fill('#entry','7k/8/5KQ1/8/8/8/8/8 w - - 0 1')
     page.click('#load')
     ready()
-    page.wait_for_selector('#depth:text("14")')
+    page.wait_for_selector('#depth:text("14")',state='attached')
     assert 'M1' in page.inner_text('#fastMate')
     def percent(id):
         return float(page.inner_text(id).split('%')[-1].replace(',','.'))

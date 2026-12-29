@@ -12,9 +12,16 @@ with sync_playwright() as p:
     page.select_option('#pace','blitz')
     page.fill('#elo','2100')
     page.press('#elo','Tab')
+    assert not page.is_visible('#rateTitle')
+    for w,h in [(1280,720),(390,844)]:
+        page.set_viewport_size({'width':w,'height':h})
+        assert page.evaluate("document.querySelector('nav').getBoundingClientRect().bottom<=innerHeight && document.documentElement.scrollWidth<=innerWidth")
+    page.click('#samples > summary')
     page.wait_for_selector('#rateTitle:text("En sık")')
     assert page.is_hidden('#equivalent')
+    page.click('#why')
     assert 'Chess.com ile bağlantısı yoktur' in page.inner_text('#affiliation')
+    page.click('#dismiss')
     print(page.inner_text('#observed'))
     page.click('#open')
     page.fill('#entry','1. f3 e5 2. g4 Qh4# 0-1')
@@ -110,5 +117,14 @@ with sync_playwright() as p:
         page.select_option('#network','Lichess')
         page.fill('#elo','500')
         page.press('#elo','Tab')
+    page.click('#open')
+    page.click('#demo')
+    page.click('#profile')
+    page.click('#run')
+    page.wait_for_selector('.stat', timeout=60000)
+    report=page.inner_text('#report').splitlines()
+    correct,_,total,*_=report[1].split()
+    assert abs(float(report[0][1:].replace(',','.'))-100*int(correct)/int(total))<0.051
+    assert int(total)==17
     assert not errors,errors
     browser.close()
