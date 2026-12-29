@@ -67,6 +67,17 @@ async function lookup(name,network){
  finally{if(id===lookupId)$('lookupBtn').disabled=false}
 }
 $('lookup').onsubmit=e=>{e.preventDefault();lookup($('account').value.trim(),$('network').value)}
+let gmRates
+fetch('./gm_rates.json').then(r=>r.json()).then(db=>{gmRates=db;refresh()}).catch(()=>{gmRates=null;refresh()})
+function compareGM(mate,mode,clock){
+ const row=gmRates?.[mode+':'+mate+clock]
+ const label=mode+' · M'+mate+' · '+$('clock').selectedOptions[0].text+' · '
+ if(gmRates===undefined)return 'Yükleniyor…'
+ if(!gmRates)return 'GM verisi yüklenemedi'
+ if(!row||row[1]<30||row[2]<5)return label+'Yetersiz veri ('+(row?.[1]||0)+' karar)'
+ const [hits,n,players]=row
+ return label+pct(hits/n)+' · '+players+' GM · '+interval(hits,n)
+}
 let mateDB
 fetch('./mate_models.json').then(r=>r.json()).then(db=>{mateDB=db;refresh()}).catch(()=>{mateDB=null;refresh()})
 let humanStats=null, loadFailed=false
@@ -116,7 +127,7 @@ function hitRate(a,over){
    pooled=!!result?.pooled
    eq=result?.prob??null
    info=result?.explanation||''
-   basis=eq!==null?rating+' · '+(pooled?'Tüm tempolar':mode)+' · ilk hamle tahmini'+(pair&&pair[1]<100?' · az veri':''):!lichess?missing:mateDB===null?'Model yüklenemedi':!mateDB?'Yükleniyor…':!result?'Tam mat dizisi bekleniyor':'Model için yetersiz veri'
+   basis=eq!==null?rating+(pooled?'':' · '+mode)+' · ilk hamle tahmini'+(pair&&pair[1]<100?' · az veri':''):!lichess?missing:mateDB===null?'Model yüklenemedi':!mateDB?'Yükleniyor…':!result?'Tam mat dizisi bekleniyor':'Model için yetersiz veri'
 
  }else{
    const first=get('first'),near=get('equivalent')
@@ -137,7 +148,7 @@ function hitRate(a,over){
    }
    if(data&&first)info=predictions.get(board.fen()+key+':'+rating)||''
  }
- $('eqTitle').textContent=mate&&n>1?(pooled?'Tüm tempolar · model tahmini':'Bu konum · model tahmini'):'Yakın hamle dâhil · grup oranı'
+ $('eqTitle').textContent=mate&&n>1?'Bu konum · model tahmini':'Yakın hamle dâhil · grup oranı'
  $('rateTitle').textContent=title
  $('rate').textContent=value===null?'—':pct(value)
  $('percent').style.width=(value||0)*100+'%'
@@ -148,6 +159,8 @@ function hitRate(a,over){
  $('count').textContent=rating&&data&&!over?band:''
  $('observed').textContent=info
  $('clock').hidden=!mate||n<2
+ $('gm').hidden=!mate||n<2||$('network').value!=='Lichess'
+ $('gmResult').textContent=$('gm').hidden?'':compareGM(mate,mode,clock)
 }
 const predictions=new Map()
 function init(text,sample=false){

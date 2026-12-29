@@ -36,7 +36,18 @@ with sync_playwright() as p:
         page.select_option('#pace',mode)
         assert page.input_value('#elo')=='2500'
         assert page.inner_text('#equivalent').startswith('%')
-        assert ('Tüm tempolar' in page.inner_text('#eqTitle'))==(mode=='classical')
+        assert 'Tüm tempolar' not in page.inner_text('body')
+        assert page.inner_text('#eqTitle')=='Bu konum · model tahmini'
+        if mode=='bullet':
+            page.click('#gm summary')
+            assert '%' in page.inner_text('#gmResult')
+            old=page.inner_text('#gmResult')
+            page.select_option('#clock',':low')
+            assert old!=page.inner_text('#gmResult')
+            page.select_option('#clock','')
+        if mode=='classical':
+            assert 'Yetersiz veri' in page.inner_text('#gmResult')
+            assert 'classical' not in page.inner_text('#equivalentCount')
     page.select_option('#network','Chess.com')
     assert page.inner_text('#rate')=='—'
     page.select_option('#network','Lichess')
