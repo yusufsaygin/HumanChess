@@ -54,4 +54,38 @@ with sync_playwright() as p:
     def percent(id):
         return float(page.inner_text(id).split('%')[-1].replace(',','.'))
     assert percent('#estimate')>percent('#fastMate')
+    page.click('#lang')
+    assert page.locator('html').get_attribute('lang')=='en'
+    assert page.inner_text('#profile')=='Accuracy'
+    assert 'Fastest mate' in page.inner_text('#fastMate')
+    page.wait_for_selector('#arrows path')
+    page.click('#toggleArrows')
+    assert not page.locator('#arrows path').count()
+    page.click('#toggleArrows')
+    before=page.locator('#arrows path').first.get_attribute('transform')
+    page.click('#flip')
+    assert before!=page.locator('#arrows path').first.get_attribute('transform')
+    page.click('#open')
+    page.fill('#entry','''[Event "New"]
+[White "Test"]
+[Black "Opponent"]
+[Date "2025.10.02"]
+
+1. e4 e5 2. Nf3 *
+
+[Event "Old"]
+[White "Test"]
+[Black "Other"]
+[Date "2025.10.01"]
+
+1. e4 e5 2. Bc4 *''')
+    page.click('#load')
+    page.wait_for_selector('#personal:not(:empty)')
+    assert 'Personal' in page.inner_text('#personal')
+    page.wait_for_selector('#grade:not(:empty)')
+    page.wait_for_function("document.getElementById('curve').getAttribute('d').includes('100 ')")
+    page.click('#graph',position={'x':2,'y':15})
+    assert page.is_disabled('#prev')
+    page.click('#lang')
+    assert page.inner_text('#profile')=='Doğruluk'
     browser.close()

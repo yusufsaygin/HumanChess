@@ -51,3 +51,25 @@ python smoke_maia.py
 - [CSSLab Maia Chess Platform](https://github.com/CSSLab/maia-platform-frontend/tree/53759b352ecfd128e6643cc67289c4bc4e107fd6) • [GPL-3.0](Copying.txt). HumanChess için tensor.ts ve maia.ts işlevleri sadeleştirilerek maia.mjs içinde uyarlandı. all_moves_maia3.json yalnızca boşlukları değiştirilerek aktarıldı. Worker ve arayüz entegrasyonu bu depoda kaynak olarak sunulur.
 - [CSSLab Maia‑3](https://github.com/CSSLab/maia3) • [AGPL-3.0 metni](model-license.txt). Bu lisans motor deposunda yer alıyor. Kullanılan ONNX doğrudan yukarıdaki GPL ön yüz deposundan alınır. Dosyaya özel ayrı bir ağırlık lisansı doğrulanamadı. Ağırlıklar burada tekrar dağıtılmaz. SHA-256 47172964fecdc8ee8018e15059dc679baef550766bc7adacec227ada1288624b.
 - [ONNX Runtime Web 1.23.2](https://github.com/microsoft/onnxruntime/blob/v1.23.2/LICENSE) • MIT, jsDelivr üzerinden yüklenir. Çıkarım cihazdaki Web Worker içinde yapılır.
+
+## October 2025 check and personal estimates
+
+The October 1 Lichess CC0 sample uses the same five bins and decision rule as August, with 1,000 more games per bin. The [raw totals](october.json) give 80.29% predicted versus 3,903/5,000 (78.06%) observed. By ascending rating group, predicted vs observed percentages were 74.51/73.50, 77.15/75.00, 80.14/78.70, 83.61/80.90 and 86.04/82.20. The model still overestimates high-rated play. This is a later sample, not a separate population.
+
+The personal estimate uses earlier games from the same loaded collection, matching player, color, board, side to move, castling and en passant. Only the first occurrence per game counts. For undated imports we assume newest first. With n previous moves, the probability of each move is (5 × Maia probability + times played) / (5 + n). Five pseudo-observations limit the influence of a single game. The main Maia estimate stays separate. Without history the personal estimate is hidden.
+
+For a separate comparison we took the first 1,000 distinct players with a repeated position on plies 3–6 in games of at least ten plies, with rating at most 2500. Each history contains only earlier UTC starts already seen in the archive, up to 29 games. Top prediction matched 477 moves for Maia and 588 after personalization. Mean natural log loss fell from 1.6532 to 1.1316. This tests exact moves in repeated openings only. These games can overlap the general October sample. No claim about unseen middlegames or Chess.com follows.
+
+Use the dependencies and model above. SHA-256 for the prefix is fa433acf2fda7b71fe64ddcb5153c97817ba08b918f51ca7b8e09e6f3fbb1660.
+
+```sh
+curl -fL -r 0-104857599 https://database.lichess.org/standard/lichess_db_standard_rated_2025-10.pgn.zst -o ../oct25.zst
+python maia_sample.py ../oct25.zst > ../octscores
+node maia_eval.mjs ../maia.onnx ../octscores
+python personal_sample.py ../oct25.zst > ../repeat
+node personal_eval.mjs ../maia.onnx ../repeat
+```
+
+## Review labels
+
+The green arrow marks Stockfish's first choice. Up to two blue alternatives meet the five-point rule. The graph shows White's winning chances at depth 10. Its provisional move markers use adjacent positions. Selecting the position before a move gives a refined MultiPV label. Loss thresholds are 2, 5, 10 and 20 percentage points for Excellent, Good, Inaccuracy and Mistake respectively. Larger losses are Blunders. Best is the engine choice. Brilliant is a heuristic for a unique best move keeping at least even chances, beating the next move by more than five points and offering a higher-value piece to a cheaper attacker with a material gap of at least two over the immediate capture. It does not prove a sacrifice. Forced moves are labeled separately.

@@ -22,8 +22,10 @@ async function model(){
  return bytes
 }
 async function load(){
- const [ort,map,bytes]=await Promise.all([import(cdn+'ort.wasm.min.mjs'),
-   fetch('./all_moves_maia3.json').then(r=>r.json()),model()])
+ const [ort,map,bytes,wasm]=await Promise.all([import(cdn+'ort.wasm.min.mjs'),
+   fetch('./all_moves_maia3.json').then(r=>r.json()),model(),
+   fetch(cdn+'ort-wasm-simd-threaded.wasm').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null)])
+ if(wasm)ort.env.wasm.wasmBinary=wasm
  ort.env.wasm.numThreads=1
  ort.env.wasm.wasmPaths=cdn
  const session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']})
