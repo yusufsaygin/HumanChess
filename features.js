@@ -15,18 +15,29 @@ function mark(button,grade){
  button.title=t(labels[grade])
  button.setAttribute('aria-label',button.textContent+' · '+button.title)
 }
-export function decorate(lines,next,flip,selected,index){
+const symbols={brilliant:'!!',best:'★',excellent:'!',good:'✓',inaccuracy:'?!',mistake:'?',blunder:'??',forced:'→'}
+export function showGrade(move,lines,index){
+ $('moveBadge')?.remove()
+ const caption=$('grade')
+ caption.textContent=''
+ if(!move||!lines)return
+ const grade=classify(lines,move.lan,offered(move))
+ if(!grade)return
+ mark($('m'+index),grade)
+ caption.textContent=move.san+' · '+t(labels[grade])
+ caption.className=grade
+ const badge=document.createElement('span')
+ badge.id='moveBadge'
+ badge.className=grade
+ badge.textContent=symbols[grade]
+ badge.setAttribute('role','img')
+ badge.setAttribute('aria-label',caption.textContent)
+ document.querySelector('[data-square="'+move.to+'"]').append(badge)
+}
+export function decorate(lines,flip,selected){
  const svg=$('arrows')
  svg.replaceChildren()
- const badge=$('grade')
- badge.textContent=''
  if(!lines)return
- if(next){
-  const grade=classify(lines,next.lan,offered(next))
-  badge.textContent=grade?next.san+' · '+t(labels[grade]):''
-  badge.className=grade
-  mark($('m'+(index+1)),grade)
- }
  if(selected||$('toggleArrows').getAttribute('aria-pressed')==='false')return
  near(lines).slice(0,3).forEach((uci,i)=>{
   const [x,y]=center(uci.slice(0,2),flip),[a,b]=center(uci.slice(2,4),flip)

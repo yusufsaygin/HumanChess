@@ -26,6 +26,19 @@ with sync_playwright() as p:
     page.click('#open')
     page.fill('#entry','1. f3 e5 2. g4 Qh4# 0-1')
     page.click('#load')
+    page.wait_for_selector('[data-square="g4"] #moveBadge.blunder')
+    assert page.inner_text('#moveBadge')=='??'
+    page.click('#next')
+    page.wait_for_selector('[data-square="h4"] #moveBadge.best')
+    assert page.inner_text('#moveBadge')=='★'
+    page.click('#flip')
+    assert page.locator('[data-square="h4"] #moveBadge').count()==1
+    page.click('#flip')
+    page.click('#start')
+    assert not page.locator('#moveBadge').count()
+    page.click('#end')
+    page.click('#prev')
+    page.wait_for_selector('[data-square="g4"] #moveBadge.blunder')
     page.wait_for_selector('#origin:text("5824/7958")')
     print(page.inner_text('#origin'),page.inner_text('#rate'))
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -119,6 +132,9 @@ with sync_playwright() as p:
         page.press('#elo','Tab')
     page.click('#open')
     page.click('#demo')
+    page.click('#m31')
+    page.wait_for_selector('[data-square="b8"] #moveBadge.brilliant')
+    assert page.inner_text('#moveBadge')=='!!'
     page.click('#profile')
     page.click('#run')
     page.wait_for_selector('.stat', timeout=60000)

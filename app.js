@@ -1,5 +1,5 @@
 import {language,t,phrase,english} from './language.mjs'
-import {decorate,graph,cursor,priorMoves} from './features.js'
+import {showGrade,decorate,graph,cursor,priorMoves} from './features.js?v=badge1'
 import {personalize} from './review.mjs'
 import {win,near,difficulty,shortest} from './maia.mjs?v=win1'
 import {reference} from './coverage.js'
@@ -8,7 +8,23 @@ import {Chess} from './chess.js'
 const $=id=>document.getElementById(id)
 const demo='1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#'
 let positions,history,players,index,board,flipped=false,tab='engine',worker,timer,results,serial=0
-const cache=new Map()
+const cache=new Map(),reviews=new Map()
+let gradeWorker
+function lastMove(){
+ const move=history[index-1]
+ showGrade(move,move&&(cache.get(move.before)||reviews.get(move.before)),index)
+}
+function reviewLast(){
+ gradeWorker?.terminate()
+ const move=history[index-1]
+ lastMove()
+ if(!move||cache.has(move.before)||reviews.has(move.before))return
+ gradeWorker=search(move.before,9,(lines)=>{
+   if(reviews.size>=128)reviews.delete(reviews.keys().next().value)
+   reviews.set(move.before,lines)
+   lastMove()
+ })
+}
 let fromGame=false,rating=1500, accountData=null, lookupId=0
 const refresh=()=>{if(board)render()}
 function setRating(value,who,match=false){
@@ -261,6 +277,7 @@ function paint(){
  $('fill').parentElement.style.alignItems=flipped?'start':'end'
 }
 function show(i){
+ const previousFen=board?.fen()
  clearDrag();selected=null
  $('branch').hidden=fork===null
  $('branchMoves').textContent=fork===null?'':history.slice(fork).map(m=>m.before.split(' ')[5]+(m.color==='w'?'. ':'... ')+m.san).join('  ')
@@ -272,40 +289,53 @@ function show(i){
  for(const id of ['prev','start'])$(id).disabled=!index
  for(const id of ['next','end'])$(id).disabled=index===history.length
  $('side').textContent=board.turn()==='w'?t('Beyaz oynar'):t('Siyah oynar')
- results=null;serial++;clearTimeout(timer);worker?.terminate();render()
+ if(results&&results[0].depth>=9&&history[index-1]?.before===previousFen){
+   if(reviews.size>=128)reviews.delete(reviews.keys().next().value)
+   reviews.set(previousFen,results)
+ }
+ results=null;serial++;clearTimeout(timer);worker?.terminate();reviewLast();render()
  if(board.isGameOver())return
  if(cache.has(board.fen())){results=cache.get(board.fen());render();return}
  timer=setTimeout(analyze,140)
 }
 function analyze(){
- const count=board.moves().length
- const id=serial,w=worker=new Worker('./stockfish-17.1-lite-single-03e3232.js'),lines={}
+ const fen=board.fen()
+ worker=search(fen,14,lines=>{
+   if(cache.size>=128)cache.delete(cache.keys().next().value)
+   cache.set(fen,lines)
+ },lines=>{results=lines;render()})
+}
+function search(fen,limit,done,progress){
+ const count=new Chess(fen).moves().length
+ let complete
+ const id=serial,w=new Worker('./stockfish-17.1-lite-single-03e3232.js'),lines={}
  const send=s=>w.postMessage(s)
- w.onerror=()=>{$('detail').textContent=t('Motor başlatılamadı. Sayfayı yenileyin.')}
+ w.onerror=()=>{if(progress&&id===serial)$('detail').textContent=t('Motor başlatılamadı. Sayfayı yenileyin.')}
  w.onmessage=({data:s})=>{
  if(id!==serial)return
  if(s==='uciok'){send('setoption name MultiPV value '+count);send('isready')}
- if(s==='readyok'){send('position fen '+board.fen());send('go depth 14')}
+ if(s==='readyok'){send('position fen '+fen);send('go depth '+limit)}
  const m=s.match(/^info depth (\d+).*?multipv (\d+) score (cp|mate) (-?\d+).*? pv (.+)/)
  if(m){
  const [,depth,n,kind,v,pv]=m
  if(+depth<6)return
- const game=new Chess(board.fen()),moves=[]
- for(const u of pv.trim().split(' ').slice(0,3)){try{moves.push(game.move(u).san)}catch{break}}
+ const game=progress?new Chess(fen):null,moves=[]
+ if(progress)for(const u of pv.trim().split(' ').slice(0,3)){try{moves.push(game.move(u).san)}catch{break}}
  lines[n]={pv:pv.trim().split(' '),uci:pv.split(' ')[0],depth:+depth,mate:kind==='mate',value:+v,moves}
  if(+n===count&&+depth>=6){
    const batch=Object.values(lines)
-   if(batch.every(x=>x.depth===+depth)&&new Set(batch.map(x=>x.uci)).size===count){results=batch;render()}
+   if(batch.every(x=>x.depth===+depth)&&new Set(batch.map(x=>x.uci)).size===count){complete=batch;progress?.(batch)}
  }
  }
- if(s.startsWith('bestmove')){if(results){if(cache.size>=128)cache.delete(cache.keys().next().value);cache.set(board.fen(),results)};w.terminate()}
+ if(s.startsWith('bestmove')){w.terminate();if(complete)done(complete)}
  }
  send('uci')
+ return w
 }
 function fmt(x){let v=x.value*(board.turn()==='w'?1:-1);return x.mate?(v<0?'−':'')+'M'+Math.abs(v):(v>0?'+':'')+(v/100).toFixed(2)}
 function render(){
  const d=$('detail'),over=board.isGameOver(),mate=board.isCheckmate(),a=results?.[0]
- decorate(results,history[index],flipped,selected,index)
+ decorate(results,flipped,selected)
  forecast(over)
  hitRate(a,over)
  $('score').textContent=over?(mate?t('Mat'):'½–½'):a?fmt(a):'…'
@@ -319,7 +349,7 @@ function render(){
 
 }
 for(const name of ['engine','profile'])$(name).onclick=()=>{tab=name;$('stats').hidden=name!=='profile';$('detail').hidden=name==='profile';for(const t of ['engine','profile'])$(t).classList.toggle('active',t===tab);render()}
-$('flip').onclick=()=>{flipped=!flipped;paint();render()}
+$('flip').onclick=()=>{flipped=!flipped;paint();lastMove();render()}
 $('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);$('start').onclick=()=>show(0);$('end').onclick=()=>show(history.length)
 document.onkeydown=e=>{if(!document.querySelector('dialog[open]')&&!e.target.closest('input,select')&&['ArrowLeft','ArrowRight'].includes(e.key))show(index+(e.key==='ArrowLeft'?-1:1))}
 $('open').onclick=()=>{$('speed').value=$('pace').value;$('platform').value=$('network').value;$('user').value=$('account').value;$('error').textContent='';syncSpeed($('platform').value,$('speed'));$('modal').showModal()}
@@ -463,7 +493,7 @@ $('user').onkeydown=e=>{if(e.key==='Enter')$('fetch').click()}
 for(const field of ['speed','platform','user'])$(field).oninput=()=>{loadId++;$('fetch').disabled=false;$('error').textContent=''}
 function pick(sq){
  selected=sq
- decorate(results,history[index],flipped,selected,index)
+ decorate(results,flipped,selected)
  for(const el of $('board').children)el.classList.remove('picked','target')
  if(!sq)return
  const cell=s=>$('board').querySelector('[data-square="'+s+'"]')
@@ -551,7 +581,7 @@ language($('lang'),()=>{
  if(fromGame)$('identity').textContent=$('identity').textContent.split(' · ')[0]+' · '+t('Maç puanı')
  if(['Manuel puan','Manual rating','Elle girildi'].includes($('identity').textContent))$('identity').textContent=t('Manuel puan')
  if($('capNotice').textContent)$('capNotice').textContent=parseInt($('capNotice').textContent)+t(' puan, analiz için 2500 ile sınırlandı.')
- paint()
+ paint();lastMove()
  $('side').textContent=board.turn()==='w'?t('Beyaz oynar'):t('Siyah oynar')
  $('event').textContent=library[+$('games').value]?.sample?t('Opera Oyunu · 1858'):history.length?history.length+t(' yarım hamle'):t('Başlangıç konumu')
  if(!reader)resetReport()

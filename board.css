@@ -112,3 +112,19 @@ dialog::backdrop{background:#0b080ac9}dialog p{margin:14px 0;line-height:1.6}dia
 .turn button[data-grade=inaccuracy]::after{content:'?!';color:#ffcb73}
 .turn button[data-grade=mistake]::after{content:'?';color:#ffa071}
 .turn button[data-grade=blunder]::after{content:'??';color:#ff7569}
+.sq{container-type:inline-size}
+#moveBadge{
+ position:absolute;top:2%;right:2%;z-index:3;pointer-events:none;
+ display:grid;place-items:center;width:36%;aspect-ratio:1;border-radius:50%;
+ color:white;background:#50864a;font:900 clamp(11px,22cqw,23px)/1 Arial,sans-serif;
+ box-shadow:0 0 0 1.5px #fffc,0 2px 5px #241b1855;
+}
+#moveBadge.best{background:#58982f}
+#moveBadge.brilliant{background:#009d97}
+#moveBadge.excellent{background:#237858}
+#moveBadge.inaccuracy{background:#efb733;color:#382203}
+#moveBadge.mistake{background:#db690b}
+#moveBadge.blunder{background:#ce3343}
+#moveBadge.forced{background:#556785}
+.turn button[data-grade=excellent]::after{content:'!'}
+.turn button[data-grade=forced]::after{content:'→'}
