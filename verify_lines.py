@@ -3,7 +3,7 @@ import chess, chess.engine, sys, pathlib, multiprocessing as mp, atexit
 
 def start():
     global engine
-    engine=chess.engine.SimpleEngine.popen_uci(['node',str(next(pathlib.Path('.').glob('stockfish*single*.js')))])
+    engine=chess.engine.SimpleEngine.popen_uci(['node',str(next(pathlib.Path(__file__).resolve().parent.glob('stockfish*single*.js')))])
     atexit.register(engine.close)
 
 def verify(line):
@@ -14,6 +14,10 @@ def verify(line):
     limit=chess.engine.Limit(depth=9)
     info=engine.analyse(board,limit,game=object())
     pv=info.get('pv',[])
+    if d=='0':
+        distance=info['score'].relative.mate()
+        if distance not in (2,3,4): return ''
+        d=str(distance)
     if info['score'].relative.mate()!=int(d) or len(pv)!=2*int(d)-1:
         return ''
     end=board.copy()

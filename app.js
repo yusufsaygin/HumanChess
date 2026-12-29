@@ -31,7 +31,16 @@ $('elo').onchange=e=>manual(Math.max(100,Math.min(2500,Math.round(+e.target.valu
 $('elo').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}}
 $('account').oninput=()=>{if(accountData||$('lookupBtn').disabled||$('identity').textContent.endsWith('· Maç puanı')){lookupId++;accountData=null;$('lookupBtn').disabled=false;setRating(null,'Yeni profil ara')}}
 $('pace').onchange=selectPace
-$('network').onchange=()=>manual(accountData?1500:rating||1500)
+function syncSpeed(site,select){
+ const unsupported=site==='Chess.com'
+ select.querySelector('[value="classical"]').disabled=unsupported
+ if(unsupported&&select.value==='classical')select.value='rapid'
+}
+$('network').onchange=()=>{
+ syncSpeed($('network').value,$('pace'))
+ manual(accountData?1500:rating||1500)
+}
+$('platform').onchange=()=>syncSpeed($('platform').value,$('speed'))
 $('why').onclick=()=>$('method').showModal()
 $('dismiss').onclick=()=>$('method').close()
 function gameRating(name,network){
@@ -80,6 +89,9 @@ function compareGM(mate,mode,clock){
 }
 let mateDB
 fetch('./mate_models.json').then(r=>r.json()).then(db=>{mateDB=db;refresh()}).catch(()=>{mateDB=null;refresh()})
+let chesscom
+fetch('./chesscom.json').then(r=>{if(!r.ok)throw Error();return r.json()})
+ .then(data=>{chesscom=data;refresh()}).catch(()=>{chesscom=null;refresh()})
 let humanStats=null, loadFailed=false
 fetch('./human_stats.json').then(r=>{if(!r.ok)throw Error();return r.json()})
  .then(d=>{humanStats=d;refresh()}).catch(()=>{loadFailed=true;refresh()})
@@ -92,13 +104,17 @@ function interval(h,n){
 }
 function hitRate(a,over){
  const mode=$('pace').value,low=Math.floor(rating/200)*200,key=mode+':'+low
- const data=humanStats?.platforms?.[$('network').value]
+ const site=$('network').value,cc=site==='Chess.com'
+ const data=cc?chesscom:humanStats?.platforms?.[site]
+ const db=cc?chesscom?.mates:mateDB
+ const position=board.fen()
+ if(a?.depth===8)depthEight.set(position,results)
  const choices=over?[]:board.moves({verbose:true})
  const n=choices.length,ply=(Number(board.fen().split(' ')[5])-1)*2+Number(board.turn()==='b')
  const mate=choices.some(m=>m.san.endsWith('#'))?1:a?.mate&&a.value>=2&&a.value<=4&&a.depth>=12?a.value:0
  const clock=$('clock').value
  const band=low+'–'+(low+199)+' · '+mode
- const missing=loadFailed?'Veri yüklenemedi':!humanStats?'Yükleniyor…':!rating?'Puan seç':!data?'Bu platform için veri yok':'Yetersiz veri'
+ const missing=(cc?chesscom===null:loadFailed)?'Veri yüklenemedi':(cc?chesscom===undefined:!humanStats)?'Yükleniyor…':!rating?'Puan seç':!data?'Bu platform için veri yok':'Yetersiz veri'
  const get=kind=>{
    const row=rating&&data?.[kind]?.[key+(kind.startsWith('mate')?clock:'')]
    return row&&row.n>=data.meta.min_bucket?row:null
@@ -116,25 +132,27 @@ function hitRate(a,over){
    info=top.map(([m,h])=>m+' '+pct(h/total)).join('  ·  ')
    basis='Açılış tercihleri'
  }else if(mate){
-   const lichess=$('network').value==='Lichess'
-   const pair=lichess&&rating&&mateDB?.models[mate]?.groups[key+clock]
-   title=mate+' hamlede mat · grup oranı'
+   const pair=rating&&db?.models[mate]?.groups[key+clock]
+   title=mate+' hamlede mat · '+(cc&&mate>1?'şahlı diziler':'grup oranı')
    if(pair&&pair[1]>=30){
      value=pair[0]/pair[1]
      source=interval(...pair)
    }else if(pair)source=pair[1]+' gözlem · oran için en az 30 gerekli'
-   const result=lichess&&assess(mateDB,board,choices,mate,a?.pv,rating,mode,clock)
+   const quiet=cc&&mate>1&&!/[+#]/.test(a?.moves?.[0]||'')
+   const result=quiet?null:assess(db,board,choices,mate,a?.pv,rating,mode,clock)
    pooled=!!result?.pooled
    eq=result?.prob??null
    info=result?.explanation||''
-   basis=eq!==null?rating+(pooled?'':' · '+mode)+' · ilk hamle tahmini'+(pair&&pair[1]<100?' · az veri':''):!lichess?missing:mateDB===null?'Model yüklenemedi':!mateDB?'Yükleniyor…':!result?'Tam mat dizisi bekleniyor':'Model için yetersiz veri'
+   basis=eq!==null?rating+(pooled?'':' · '+mode)+' · ilk hamle tahmini'+(pair&&pair[1]<100?' · az veri':''):quiet?'Şah çekmeyen ilk hamle için tahmin yok':!data?missing:db===null?'Model yüklenemedi':!db?'Yükleniyor…':!result?'Tam mat dizisi bekleniyor':'Model için yetersiz veri'
 
  }else{
    const first=get('first'),near=get('equivalent')
    if(first){value=first.hits/first.n;source=interval(first.hits,first.n)}
    if(near){eq=near.hits/near.n;basis=interval(near.hits,near.n)}
-   if(a&&a.depth===8&&first&&near){
-     const k=results.filter(x=>a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20).length
+   const depthLines=depthEight.get(position)
+   if(depthLines&&first&&near){
+     const a=depthLines[0]
+     const k=depthLines.filter(x=>a.mate?x.mate&&x.value===a.value:!x.mate&&a.value-x.value<=20).length
      const features=[1,Math.log(n),k/5,k===1,Math.min(ply,80)/40,board.isCheck(),(rating-1500)/500,mode==='bullet',mode==='rapid',mode==='classical']
      for(const kind of ['first','equivalent']){
        const model=data[kind+'Model'],range=model?.ranges[mode]
@@ -144,9 +162,7 @@ function hitRate(a,over){
        }
      }
      if(info)info='Model tahmini (D8) ·'+info
-     predictions.set(board.fen()+key+':'+rating,info)
    }
-   if(data&&first)info=predictions.get(board.fen()+key+':'+rating)||''
  }
  $('eqTitle').textContent=mate&&n>1?'Bu konum · model tahmini':'Yakın hamle dâhil · grup oranı'
  $('rateTitle').textContent=title
@@ -162,7 +178,7 @@ function hitRate(a,over){
  $('gm').hidden=!mate||n<2||$('network').value!=='Lichess'
  $('gmResult').textContent=$('gm').hidden?'':compareGM(mate,mode,clock)
 }
-const predictions=new Map()
+const depthEight=new Map()
 function init(text,sample=false){
  const game=new Chess(),fen=text.includes('/')&&/^[prnbqkPRNBQK1-8/]+ [wb] /.test(text)
  if(fen)game.load(text);else game.loadPgn(text)
@@ -252,7 +268,7 @@ for(const name of ['engine','profile'])$(name).onclick=()=>{tab=name;$('stats').
 $('flip').onclick=()=>{flipped=!flipped;paint()}
 $('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);$('start').onclick=()=>show(0);$('end').onclick=()=>show(history.length)
 document.onkeydown=e=>{if(!document.querySelector('dialog[open]')&&!e.target.closest('input,select')&&['ArrowLeft','ArrowRight'].includes(e.key))show(index+(e.key==='ArrowLeft'?-1:1))}
-$('open').onclick=()=>{$('speed').value=$('pace').value;$('platform').value=$('network').value;$('user').value=$('account').value;$('error').textContent='';$('modal').showModal()}
+$('open').onclick=()=>{$('speed').value=$('pace').value;$('platform').value=$('network').value;$('user').value=$('account').value;$('error').textContent='';syncSpeed($('platform').value,$('speed'));$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)$('entry').value=await f.text()}
 let library=[],reader,task=0
@@ -327,7 +343,7 @@ $('fetch').onclick=async()=>{
   }
   if(token!==loadId||!$('modal').open)return
   if(!games.length){$('error').textContent=label+' maçı bulunamadı.'+(source==='Chess.com'?' Son üç aktif ay tarandı.':'');return}
-  $('pace').value=speed;archive(games.slice(0,10),user,false,label);$('account').value=user;$('network').value=source;lookup(user,source)
+  syncSpeed(source,$('pace'));$('pace').value=speed;archive(games.slice(0,10),user,false,label);$('account').value=user;$('network').value=source;lookup(user,source)
  }catch{if(token!==loadId)return;$("error").textContent=source+' üzerinden maç alınamadı. Kullanıcı adını kontrol et veya PGN dosyasını yükle.'}
  finally{if(token===loadId)$("fetch").disabled=false}
 }

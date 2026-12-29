@@ -2,7 +2,7 @@
 
 Turkish post-game analysis board with Stockfish 17.1 Lite. Serve the repository with
 `python -m http.server 8766 --bind 127.0.0.1` and open http://127.0.0.1:8766/.
-Select Lichess, a speed and a rating. Use **Oyun ekle** for PGN, FEN, profiles or the Opera Game.
+Select Lichess or Chess.com, a speed and a rating. Use **Oyun ekle** for PGN, FEN, profiles or the Opera Game.
 
 ## January reference sample (human_stats.json)
 
@@ -12,7 +12,7 @@ The mate panel now reads mate_models.json instead. See the separate release belo
 First 500,000 eligible distinct games in the archive prefix, with clock tags and no marked bots.
 This contiguous window can overrepresent particular hours and repeat players. Ratings are Lichess
 Glicko-2, grouped in 200-point intervals. No transfer to FIDE or Chess.com.
-The board supports Chess.com imports but has no published Chess.com rates.
+Chess.com uses a separate snapshot documented below.
 Counts refer to decisions, not unique people. Wilson 95% intervals are approximate because observations
 can be correlated. Groups below 30 are hidden. Missing values never mean zero.
 
@@ -83,3 +83,22 @@ For unsupported speed-specific estimates, the pooled model described under **Nas
 The optional GM panel compares first-step success by mate distance, selected speed and clock bucket. It does not change the rating model or equate a 2500 online rating with a title. Only decisions by the side tagged GM count. Minimum 30 opportunities and five distinct GM accounts. The 699 observations from 3,663 eligible games with a titled GM are a convenience sample. Repeated players, clock pressure and selection for engine annotations limit generalization. The speed-independent fallback for sparse rating cells is described in the methodology dialog. It never supplies the GM comparison.
 
 Run bash rebuild_gm.sh DIRECTORY with the CC0 Lichess standard archive prefixes named in gm_sources.sha256. Use jan.zst for January 2024, 02.zst through 09.zst for February–September 2024, then YYYY-MM.zst through January 2025. Use the first 200 MiB for January and June–September 2024, 100 MiB otherwise. The script verifies the inputs and uses the same C++ header and bundled engine as the mate pipeline. Only aggregate counts are distributed.
+
+## Chess.com sample
+
+[Aditya Jha, Chess.com User Games](https://www.kaggle.com/datasets/adityajha1504/chesscom-user-games-60000-games), Kaggle metadata CC0, July 2021. The pinned third-party CSV matches the SHA256 in fetch_data.py. This release uses the historical snapshot, without crawling Chess.com. Only aggregates and coefficients are shipped. No claim of site-wide representativeness or current ratings. Players recur. The historical club sample and availability of clocks can bias results.
+
+59,314 distinct rated standard games with clock data passed filtering (26,585 Blitz, 21,476 Bullet, 11,253 Rapid). No Classical or GM transfer. First ten plies provide 1,398 opening prefixes by speed and rating with at least 30 observations. M1 enumerates legal mates. M2–4 use a bounded screen for forcing check sequences (80 attacking nodes per depth, all legal defenses) followed by the bundled Stockfish depth-9 verification and alternative-move test. The screen can miss quiet lines and hard combinations. These rates apply to the screened subset only. Do not compare them directly with the annotated Lichess sample.
+
+| Decision | Sample | Held out by mover | Brier | Baseline | Position model |
+|---|---:|---:|---:|---:|---|
+| First | 12000 | 2319 | .2167 | .2271 | enabled |
+| Equivalent | 12000 | 2319 | .2299 | .2497 | enabled |
+| M1 | 26508 | 5394 | .2049 | .2250 | enabled |
+| M2 | 13867 | 2767 | .2327 | .2416 | enabled |
+| M3 | 7057 | 1428 | .2439 | .2472 | enabled |
+| M4 | 2494 | 479 | .2373 | .2419 | disabled |
+
+The same holdout thresholds apply as above. M3 improves only slightly over baseline. M4 can display the measured group rate with at least 30 observations. No pooled fallback on Chess.com. General decisions use one hashed ply per game in hashed game order, skipping forced decisions and M1, stopping at 12,000.
+
+To rebuild offline, run bash rebuild_chesscom.sh /path/to/club_games_data.csv with the dependencies above. To audit the first 100 games, run python check_chesscom.py /path/to/club_games_data.csv ../tactics after compiling tactics.cpp. Keep raw files outside the served directory.
