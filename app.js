@@ -1,3 +1,4 @@
+import {reference} from './coverage.js'
 import {assess} from './motifs.js'
 import {Chess} from './chess.js'
 const $=id=>document.getElementById(id)
@@ -90,10 +91,10 @@ function compareGM(mate,mode,clock){
 let mateDB
 fetch('./mate_models.json').then(r=>r.json()).then(db=>{mateDB=db;refresh()}).catch(()=>{mateDB=null;refresh()})
 let chesscom
-fetch('./chesscom.json').then(r=>{if(!r.ok)throw Error();return r.json()})
+fetch('./chesscom.json?v=9').then(r=>{if(!r.ok)throw Error();return r.json()})
  .then(data=>{chesscom=data;refresh()}).catch(()=>{chesscom=null;refresh()})
 let humanStats=null, loadFailed=false
-fetch('./human_stats.json').then(r=>{if(!r.ok)throw Error();return r.json()})
+fetch('./human_stats.json?v=9').then(r=>{if(!r.ok)throw Error();return r.json()})
  .then(d=>{humanStats=d;refresh()}).catch(()=>{loadFailed=true;refresh()})
 $('clock').onchange=refresh
 const pct=x=>'%'+(100*x).toLocaleString('tr',{maximumFractionDigits:1})
@@ -113,12 +114,9 @@ function hitRate(a,over){
  const n=choices.length,ply=(Number(board.fen().split(' ')[5])-1)*2+Number(board.turn()==='b')
  const mate=choices.some(m=>m.san.endsWith('#'))?1:a?.mate&&a.value>=2&&a.value<=4&&a.depth>=12?a.value:0
  const clock=$('clock').value
- const band=low+'–'+(low+199)+' · '+mode
+ let band=Math.max(100,low)+'–'+(low+199)+' · '+mode
  const missing=(cc?chesscom===null:loadFailed)?'Veri yüklenemedi':(cc?chesscom===undefined:!humanStats)?'Yükleniyor…':!rating?'Puan seç':!data?'Bu platform için veri yok':'Yetersiz veri'
- const get=kind=>{
-   const row=rating&&data?.[kind]?.[key+(kind.startsWith('mate')?clock:'')]
-   return row&&row.n>=data.meta.min_bucket?row:null
- }
+ const get=kind=>reference(data?.[kind],rating,mode)
  const book=rating&&baseFen===new Chess().fen()&&index<10&&data?.book?.[key+'|'+history.slice(0,index).map(m=>m.san).join(' ')]
  const opening=book&&book[0]>=30&&!mate&&!over
  let pooled=false,title='İlk tercih · grup oranı',source=missing,info='',value=null,eq=null,basis=missing
@@ -132,8 +130,11 @@ function hitRate(a,over){
    info=top.map(([m,h])=>m+' '+pct(h/total)).join('  ·  ')
    basis='Açılış tercihleri'
  }else if(mate){
-   const pair=rating&&db?.models[mate]?.groups[key+clock]
+   const group=reference(db?.models[mate]?.groups,rating,mode,clock)
+   if(group)band=group.label
+   const pair=group?[group.hits,group.n]:null
    title=mate+' hamlede mat · '+(cc&&mate>1?'şahlı diziler':'grup oranı')
+   if(group?.wide)title+=' · '+band
    if(pair&&pair[1]>=30){
      value=pair[0]/pair[1]
      source=interval(...pair)
@@ -147,8 +148,9 @@ function hitRate(a,over){
 
  }else{
    const first=get('first'),near=get('equivalent')
-   if(first){value=first.hits/first.n;source=interval(first.hits,first.n)}
-   if(near){eq=near.hits/near.n;basis=interval(near.hits,near.n)}
+   if(first?.wide)title+=' · '+first.label
+   if(first){band=first.label;value=first.hits/first.n;source=interval(first.hits,first.n)}
+   if(near){eq=near.hits/near.n;basis=(near.wide?near.label+' · ':'')+interval(near.hits,near.n)}
    const depthLines=depthEight.get(position)
    if(depthLines&&first&&near){
      const a=depthLines[0]
@@ -173,6 +175,9 @@ function hitRate(a,over){
  $('equivalentCount').textContent=basis
  $('difficulty').textContent=mate?'M'+mate:opening?'Açılış':n>1?n+' yasal hamle':''
  $('count').textContent=rating&&data&&!over?band:''
+ $('count').title='Ölçümün kapsadığı puanlar ve tempo'
+ $('equivalent').closest('.equiv').hidden=!!(mate&&value!==null&&eq===null)
+ if(mate&&eq===null&&info)info='M'+mate+' · '+info
  $('observed').textContent=info
  $('clock').hidden=!mate||n<2
  $('gm').hidden=!mate||n<2||$('network').value!=='Lichess'
