@@ -8,9 +8,11 @@ const bins=Array.from({length:5},()=>({n:0,sum:0,hits:0,brier:0}))
 for(const line of read(process.argv[3],'utf8').trim().split('\n')){
  const [fen,rating,played,g,rows]=JSON.parse(line)
  const lines=rows.map(([uci,m,cp])=>({uci,mate:m!==null,value:m??cp}))
+ if(lines.length!==new Set(lines.map(x=>x.uci)).size||!lines.some(x=>x.uci===played))throw Error("Invalid moves")
  const policy=await predict(ort,session,map,fen,rating,lines.map(x=>x.uci))
  const good=near(lines),p=good.reduce((v,u)=>v+policy[u],0),hit=+good.includes(played)
  const b=bins[g]
  b.n++;b.sum+=p;b.hits+=hit;b.brier+=(hit-p)**2
 }
-console.table(bins)
+if(bins.some(b=>b.n!==1000||!Number.isFinite(b.sum)))throw Error("Incomplete benchmark")
+console.log(JSON.stringify(bins))
