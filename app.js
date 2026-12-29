@@ -1,3 +1,4 @@
+import {assess} from './motifs.js'
 import {Chess} from './chess.js'
 const $=id=>document.getElementById(id)
 const demo='1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8#'
@@ -65,6 +66,8 @@ async function lookup(name,network){
  finally{if(id===lookupId)$('lookupBtn').disabled=false}
 }
 $('lookup').onsubmit=e=>{e.preventDefault();lookup($('account').value.trim(),$('network').value)}
+let mateDB
+fetch('./mate_models.json').then(r=>r.json()).then(db=>{mateDB=db;refresh()}).catch(()=>{mateDB=null;refresh()})
 let humanStats=null, loadFailed=false
 fetch('./human_stats.json').then(r=>{if(!r.ok)throw Error();return r.json()})
  .then(d=>{humanStats=d;refresh()}).catch(()=>{loadFailed=true;refresh()})
@@ -101,9 +104,18 @@ function hitRate(a,over){
    info=top.map(([m,h])=>m+' '+pct(h/total)).join('  ·  ')
    basis='Açılış tercihleri'
  }else if(mate){
-   const row=get('mate'+mate)
-   title=mate+' hamlede mat · ilk adım'
-   if(row){value=eq=row.hits/row.n;source=interval(row.hits,row.n);basis=mate===1?'Tüm fırsatlar':'Analizli maçlar'}
+   const lichess=$('network').value==='Lichess'
+   const pair=lichess&&rating&&mateDB?.models[mate]?.groups[key+clock]
+   title=mate+' hamlede mat · grup oranı'
+   if(pair&&pair[1]>=30){
+     value=pair[0]/pair[1]
+     source=interval(...pair)
+   }else if(pair)source=pair[1]+' gözlem · oran için en az 30 gerekli'
+   const result=lichess&&assess(mateDB,board,choices,mate,a?.pv,rating,mode,clock)
+   eq=result?.prob??null
+   info=result?.explanation||''
+   basis=eq!==null?rating+' · '+mode+' · ilk hamle tahmini'+(pair&&pair[1]<100?' · az veri':''):!lichess?missing:mateDB===null?'Model yüklenemedi':!mateDB?'Yükleniyor…':!result?'Tam mat dizisi bekleniyor':'Model için yetersiz veri'
+
  }else{
    const first=get('first'),near=get('equivalent')
    if(first){value=first.hits/first.n;source=interval(first.hits,first.n)}
@@ -123,6 +135,7 @@ function hitRate(a,over){
    }
    if(data&&first)info=predictions.get(board.fen()+key+':'+rating)||''
  }
+ $('eqTitle').textContent=mate&&n>1?'Bu konum · model tahmini':'Yakın hamle dâhil · grup oranı'
  $('rateTitle').textContent=title
  $('rate').textContent=value===null?'—':pct(value)
  $('percent').style.width=(value||0)*100+'%'
@@ -199,7 +212,7 @@ function analyze(){
  if(m){
  const [,depth,n,kind,v,pv]=m,game=new Chess(board.fen()),moves=[]
  for(const u of pv.trim().split(' ').slice(0,3)){try{moves.push(game.move(u).san)}catch{break}}
- lines[n]={uci:pv.split(' ')[0],depth:+depth,mate:kind==='mate',value:+v,moves}
+ lines[n]={pv:pv.trim().split(' '),uci:pv.split(' ')[0],depth:+depth,mate:kind==='mate',value:+v,moves}
  if(+n===Math.min(5,board.moves().length)){results=Object.values(lines);render()}
  }
  if(s.startsWith('bestmove')){if(results)cache.set(board.fen(),results);w.terminate()}

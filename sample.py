@@ -8,6 +8,8 @@ def games(path):
     with open_pgn(path) as f:
         h={}
         for line in f:
+            if not line.endswith("\n"):
+                break
             if line.startswith('['):
                 key, val=line.rstrip()[1:-2].split(' "',1)
                 h[key]=val

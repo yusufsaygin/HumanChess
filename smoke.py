@@ -20,8 +20,13 @@ with sync_playwright() as p:
     page.wait_for_selector('#origin:text("5824/7958")')
     print(page.inner_text('#origin'),page.inner_text('#rate'))
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.fill('#elo','500')
+    page.press('#elo','Tab')
+    page.wait_for_selector('#origin:text("178/539")')
+    assert page.inner_text('#equivalent').startswith('%')
+    print(page.inner_text('#observed'),page.inner_text('#equivalent'))
     page.select_option('#clock',':low')
-    assert '5824/7958' not in page.inner_text('#origin')
+    assert '178/539' not in page.inner_text('#origin')
     page.fill('#elo','4000')
     page.press('#elo','Tab')
     assert page.inner_text('#rate')=='—'
@@ -31,5 +36,18 @@ with sync_playwright() as p:
     page.select_option('#pace','classical')
     page.click('#prev')
     page.wait_for_selector('#depth:text("14")')
+    page.select_option('#pace','blitz')
+    page.fill('#elo','500')
+    page.press('#elo','Tab')
+    for distance,fen in [(2,'8/p3r1kp/5p2/1B3qp1/1pP5/6K1/P5P1/3R4 b - - 8 35'),
+                         (3,'8/p3r1kp/5p2/1Bq3p1/1pP5/5K2/P5P1/3R4 b - - 6 34')]:
+        page.click('#open')
+        page.fill('#entry',fen)
+        page.click('#load')
+        page.wait_for_selector('#depth:text("14")')
+        page.select_option('#clock','')
+        assert page.inner_text('#difficulty')==f'M{distance}'
+        print(distance,page.inner_text('#observed'),page.inner_text('#equivalent'))
+        assert page.inner_text('#equivalent').startswith('%')
     assert not errors,errors
     browser.close()

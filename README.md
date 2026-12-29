@@ -4,7 +4,9 @@ Turkish post-game analysis board with Stockfish 17.1 Lite. Serve the repository 
 `python -m http.server 8766 --bind 127.0.0.1` and open http://127.0.0.1:8766/.
 Select Lichess, a speed and a rating. Use **Oyun ekle** for PGN, FEN, profiles or the Opera Game.
 
-## Published sample
+## January reference sample (human_stats.json)
+
+The mate panel now reads mate_models.json instead. See the separate release below.
 
 [January 2024 Lichess rated standard games](https://database.lichess.org/) (CC0).
 First 500,000 eligible distinct games in the archive prefix, with clock tags and no marked bots.
@@ -49,3 +51,23 @@ python -m unittest
 ```
 
 The tests retrain from the shipped rows. For the mobile UI test install Playwright and Chromium, start the server and run python smoke.py (optional CHROME executable path). The older train.py and positions.jsonl.gz are retained for regression tests only. build_stats.py also supports experimental PGNs separately. Do not mix experimental aggregates with the release. See credits.txt, Copying.txt and chess-license.txt for third-party notices.
+
+## Position-specific mate panel
+
+Run `bash rebuild_mates.sh` after preparing the January prefix and header above.
+Test with `python -m unittest`, `node test_motifs.mjs` and the mobile smoke test.
+
+The panel uses separate logistic models for M1 through M4. It estimates the chance of playing a qualifying first move, not whether someone saw or completed the whole line. The main figure is the observed 200-point band rate, with at least 30 observations. The second figure uses the exact selected Lichess rating as a continuous feature. It is a pooled estimate, not an observed percentage at that exact rating. Sparse groups are flagged. Predictions require support in the 100-point bin, 30 training decisions across that bin and its neighbors in this speed, 10 in the selected band/time group and 30 training examples of the motif overall.
+
+The CC0 sample includes the January prefix and the first 100 MiB of each February–April 2024 archive for M2–4 and for additional M1 decisions below 900. February uses complete batches only. May contributes M4 only. Archive prefixes, supplemental low-rating sampling and the availability of engine annotations introduce selection bias. Do not compare these groups as if they were identical populations.
+
+M1 enumerates all legal mates, using the first sorted UCI solution for features independent of the played move. M2–4 require an annotated opportunity and a matching Stockfish 17.1 Lite depth-9 line ending in checkmate. Other played moves qualify if a restricted search reports an equally short or shorter mate. This can miss alternatives. Live depth 14 may choose a different line. The motif comes from the final board of one solution. Back rank is a rook or queen checking along the home rank, with adjacent queen checks classified as contact first. Smothered requires a knight check and all neighboring squares occupied by defenders.
+
+Features include rating and its square, pace, previous clock (10 seconds or less), rating-clock interaction, legal moves, checks, piece count, number of immediate mates, first capture/check and final motif. All-clock predictions average the two clock estimates with observed band frequencies. The baseline uses only rating, pace and clock features. Holdout by mover, not by position. Same players may appear as opponents. Acceptance requires lower Brier, at least 1,000 test decisions and ten-bin calibration error at most .05. Global validation cannot guarantee accuracy for rare motifs or low ratings.
+
+| Mate | Decisions | Held out | Brier | Baseline | AUC |
+|---|---:|---:|---:|---:|---:|
+| 1 | 208939 | 42198 | .2114 | .2288 | .6801 |
+| 2 | 28852 | 5812 | .2223 | .2315 | .6531 |
+| 3 | 13559 | 2672 | .2276 | .2387 | .6588 |
+| 4 | 5987 | 1222 | .2305 | .2403 | .6447 |
