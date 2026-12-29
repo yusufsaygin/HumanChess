@@ -8,6 +8,7 @@ const models=[[1.0203599188037105, -0.5981465049780492, -0.17820143207175804, 0.
 let rating=1500, accountData=null, lookupId=0
 const refresh=()=>{if(board)render()}
 function setRating(value,who){
+ if(value>2500){who+=' · analiz sınırı 2500';value=2500}
  rating=value
  $('identity').textContent=who
  $('scale').value=value||1500
@@ -26,7 +27,7 @@ function manual(v){
  setRating(v,'Manuel puan')
 }
 $('scale').oninput=e=>manual(+e.target.value)
-$('elo').onchange=e=>manual(Math.max(100,Math.min(4000,Math.round(+e.target.value||1500))))
+$('elo').onchange=e=>manual(Math.max(100,Math.min(2500,Math.round(+e.target.value||1500))))
 $('elo').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur()}}
 $('account').oninput=()=>{if(accountData||$('lookupBtn').disabled||$('identity').textContent.endsWith('· Maç puanı')){lookupId++;accountData=null;$('lookupBtn').disabled=false;setRating(null,'Yeni profil ara')}}
 $('pace').onchange=selectPace
@@ -93,7 +94,7 @@ function hitRate(a,over){
  }
  const book=rating&&baseFen===new Chess().fen()&&index<10&&data?.book?.[key+'|'+history.slice(0,index).map(m=>m.san).join(' ')]
  const opening=book&&book[0]>=30&&!mate&&!over
- let title='İlk tercih · grup oranı',source=missing,info='',value=null,eq=null,basis=missing
+ let pooled=false,title='İlk tercih · grup oranı',source=missing,info='',value=null,eq=null,basis=missing
  if(over){source='Oyun sonu';basis=''}
  else if(n===1){value=eq=1;source=basis='Tek yasal hamle'}
  else if(opening){
@@ -112,9 +113,10 @@ function hitRate(a,over){
      source=interval(...pair)
    }else if(pair)source=pair[1]+' gözlem · oran için en az 30 gerekli'
    const result=lichess&&assess(mateDB,board,choices,mate,a?.pv,rating,mode,clock)
+   pooled=!!result?.pooled
    eq=result?.prob??null
    info=result?.explanation||''
-   basis=eq!==null?rating+' · '+mode+' · ilk hamle tahmini'+(pair&&pair[1]<100?' · az veri':''):!lichess?missing:mateDB===null?'Model yüklenemedi':!mateDB?'Yükleniyor…':!result?'Tam mat dizisi bekleniyor':'Model için yetersiz veri'
+   basis=eq!==null?rating+' · '+(pooled?'Tüm tempolar':mode)+' · ilk hamle tahmini'+(pair&&pair[1]<100?' · az veri':''):!lichess?missing:mateDB===null?'Model yüklenemedi':!mateDB?'Yükleniyor…':!result?'Tam mat dizisi bekleniyor':'Model için yetersiz veri'
 
  }else{
    const first=get('first'),near=get('equivalent')
@@ -135,7 +137,7 @@ function hitRate(a,over){
    }
    if(data&&first)info=predictions.get(board.fen()+key+':'+rating)||''
  }
- $('eqTitle').textContent=mate&&n>1?'Bu konum · model tahmini':'Yakın hamle dâhil · grup oranı'
+ $('eqTitle').textContent=mate&&n>1?(pooled?'Tüm tempolar · model tahmini':'Bu konum · model tahmini'):'Yakın hamle dâhil · grup oranı'
  $('rateTitle').textContent=title
  $('rate').textContent=value===null?'—':pct(value)
  $('percent').style.width=(value||0)*100+'%'

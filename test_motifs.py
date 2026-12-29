@@ -23,6 +23,10 @@ class MateTests(unittest.TestCase):
         db=json.loads(Path('mate_models.json').read_text())
         for d in '1234':
             model=db['models'][d]
+            pooled=model['pooled']
+            self.assertTrue(pooled['weights'])
+            self.assertLess(pooled['metrics']['brier'],pooled['metrics']['baseline'])
+            self.assertEqual(pooled['metrics']['test'],model['metrics']['test'])
             metrics=model['metrics']
             if model['weights']:
                 self.assertEqual(len(model['weights']),14+len(db['types']))

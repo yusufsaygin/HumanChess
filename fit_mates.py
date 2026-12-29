@@ -41,11 +41,13 @@ def parse(line):
         b.push(chess.Move.from_uci(u))
     return [int(d),int(r),mode,int(fold),int(low),int(n),int(c),pieces,count,int(capture),int(check),motif(b),int(hit)]
 
-def fit(rows):
+def fit(rows, pooled=False):
     support=defaultdict(Counter)
     groups=defaultdict(lambda:[0,0])
     X=[]; y=[]; test=[]
     for d,r,mode,fold,low,n,c,pieces,count,capture,check,kind,hit in rows:
+        if pooled:
+            mode="all"
         z=(r-1500)/500
         X.append([z,z*z,mode=='bullet',mode=='rapid',mode=='classical',low,z*low,
                   math.log(n),c/5,pieces/16,math.log(count),capture,check,
@@ -73,10 +75,17 @@ def fit(rows):
     ok=brier<baseline and metrics['ece']<=.05 and len(truth)>=1000
     return dict(weights=weights if ok else None,metrics=metrics,support=support,groups=groups)
 
+def build_models(by):
+    models={}
+    for d in range(1,5):
+        models[d]=fit(by[d])
+        models[d]['pooled']=fit(by[d],pooled=True)
+    return dict(types=TYPES,models=models)
+
 if __name__=='__main__':
     by=defaultdict(list)
     for line in sys.stdin:
         row=parse(line)
         by[row[0]].append(row)
     with open('mate_models.json','w') as f:
-        json.dump(dict(types=TYPES,models={d:fit(by[d]) for d in range(1,5)}),f,indent=1)
+        json.dump(build_models(by),f,indent=1)

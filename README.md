@@ -67,7 +67,13 @@ Features include rating and its square, pace, previous clock (10 seconds or less
 
 | Mate | Decisions | Held out | Brier | Baseline | AUC |
 |---|---:|---:|---:|---:|---:|
-| 1 | 208939 | 42198 | .2114 | .2288 | .6801 |
-| 2 | 28852 | 5812 | .2223 | .2315 | .6531 |
-| 3 | 13559 | 2672 | .2276 | .2387 | .6588 |
-| 4 | 5987 | 1222 | .2305 | .2403 | .6447 |
+| 1 | 210929 | 42604 | 0.2108 | 0.2281 | 0.6810 |
+| 2 | 29449 | 5914 | 0.2217 | 0.2309 | 0.6539 |
+| 3 | 13846 | 2731 | 0.2280 | 0.2392 | 0.6574 |
+| 4 | 6232 | 1276 | 0.2279 | 0.2380 | 0.6547 |
+
+### 2500 rating limit
+
+All four speeds cap the analysis input at 2500. Profile ratings above the limit retain their original label while analysis uses 2500. Observations still use full 200-point bands, including 2400–2599. Added 3,119 opportunities from the first 200 MiB of each June–September 2024 archive (Rapid 2300+, Classical 1700+, Bullet M4 2300+). This targeted selection affects speed proportions.
+
+For unsupported speed-specific estimates, the explicitly labelled **Tüm tempolar** model omits speed and uses all speeds with the same support and holdout rules. This pooled estimate reflects the sampled speed mixture, not a Classical rate. The measured rate always uses the selected speed only. Metrics above cover speed-specific models; pooled metrics are stored separately in mate_models.json. Neither validation guarantees accuracy in the 2500 tail.

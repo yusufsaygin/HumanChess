@@ -20,7 +20,7 @@ export function motif(b){
 }
 
 export function assess(db,board,choices,d,pv,rating,mode,clock){
- const model=db?.models[d]
+ let model=db?.models[d]
  if(!model)return null
  const mates=choices.filter(m=>m.san.endsWith('#')).map(m=>m.lan).sort()
  const line=d===1?[mates[0]]:pv
@@ -31,13 +31,24 @@ export function assess(db,board,choices,d,pv,rating,mode,clock){
  if(!end.isCheckmate())return null
  const kind=motif(end),checks=choices.filter(m=>/[+#]/.test(m.san)).length
  const explanation=[names[kind],d===1?mates.length+' mat hamlesi':/[+#]/.test(first.san)?'Şahla başlıyor':'Şahsız başlıyor',checks+' şah seçeneği'].join(' · ')
- const support=model.support[mode]||{},bin=Math.floor(rating/100)
+ if(!rating||rating>2500)return {explanation,prob:null}
+ const bin=Math.floor(rating/100)
+ function supported(model,mode){
+ if(!model)return false
+ const support=model.support[mode]||{}
  const nearby=[bin-1,bin,bin+1].reduce((sum,k)=>sum+(support[k]||0),0)
  const key=mode+':'+Math.floor(rating/200)*200
- const total=model.groups[key]?.[1]||0
  const selected=model.groups[key+clock]?.[1]||0
- if(!rating||!model.weights||!support[bin]||nearby<30||selected<10||(model.support.types[kind]||0)<30)
-   return {explanation,prob:null}
+ return model.weights&&support[bin]&&nearby>=30&&selected>=10&&(model.support.types[kind]||0)>=30
+ }
+ const pooled=!supported(model,mode)
+ if(pooled){
+   model=model.pooled
+   mode='all'
+   if(!supported(model,mode))return {explanation,prob:null}
+ }
+ const key=mode+':'+Math.floor(rating/200)*200
+ const total=model.groups[key][1]
  const predict=low=>{
    const z=(rating-1500)/500
    const xs=[1,z,z*z,mode==='bullet',mode==='rapid',mode==='classical',low,z*low,
@@ -47,5 +58,5 @@ export function assess(db,board,choices,d,pv,rating,mode,clock){
    return 1/(1+Math.exp(-logit))
  }
  const weight=clock?Number(clock===':low'):(model.groups[key+':low']?.[1]||0)/total
- return {explanation,prob:weight*predict(1)+(1-weight)*predict(0)}
+ return {explanation,pooled,prob:weight*predict(1)+(1-weight)*predict(0)}
 }

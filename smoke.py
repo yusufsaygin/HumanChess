@@ -29,7 +29,14 @@ with sync_playwright() as p:
     assert '178/539' not in page.inner_text('#origin')
     page.fill('#elo','4000')
     page.press('#elo','Tab')
-    assert page.inner_text('#rate')=='—'
+    assert page.input_value('#elo')=='2500'
+    assert page.input_value('#scale')=='2500'
+    page.select_option('#clock','')
+    for mode in ('bullet','rapid','blitz','classical'):
+        page.select_option('#pace',mode)
+        assert page.input_value('#elo')=='2500'
+        assert page.inner_text('#equivalent').startswith('%')
+        assert ('Tüm tempolar' in page.inner_text('#eqTitle'))==(mode=='classical')
     page.select_option('#network','Chess.com')
     assert page.inner_text('#rate')=='—'
     page.select_option('#network','Lichess')

@@ -17,7 +17,13 @@ for(const [d,fen,line] of [
 ]){
  const b=new Chess(fen),choices=b.moves({verbose:true})
  const at=r=>assess(db,b,choices,d,line.split(' '),r,'blitz','')
- assert.equal(at(4000).prob,null)
+ assert.equal(at(2501).prob,null)
+ for(const mode of ['rapid','bullet','blitz','classical']){
+   const result=assess(db,b,choices,d,line.split(' '),2500,mode,'')
+   assert.ok(result.prob>0&&result.prob<1)
+   console.log(d,mode,result.pooled?'all':'specific')
+   assert.equal(result.pooled,mode==='classical')
+ }
  console.log(d,at(500),at(1500))
  if(db.models[d].weights)assert.ok(at(1500).prob>0&&at(1500).prob<1)
  if(d===1)assert.notEqual(at(500).prob,at(501).prob)

@@ -23,4 +23,16 @@ SUM
   done
   python supplement.py "$tmp/05.zst" "$tmp/tactics" high | awk -F'|' '$1==4'
 } | python verify_lines.py >"$tmp/verified"
+for m in 06 07 08 09; do
+  curl -fL -r 0-209715199 "https://database.lichess.org/standard/lichess_db_standard_rated_2024-$m.pgn.zst" -o "$tmp/$m.zst"
+done
+(cd "$tmp" && sha256sum -c -) <<'SUM'
+24e5b4682e3a6ed65bcf1c08cd2e10e0a40c25897f6e9ecdc64afb0cfc90fe0a  06.zst
+93eb3196d3ebcc8a73dda1f2508908abd88d874cfb7b5b44b56959faeabef5ae  07.zst
+3607005364a94f35bd50ffc812ca03df57f784bfdc584591a90cb6934d4ffc69  08.zst
+74ecf9d2e97aaa48693be6f481fcabe55948126fd541f7de80cc07a30d6759b0  09.zst
+SUM
+for m in 06 07 08 09; do
+  bash upper.sh "$tmp/$m.zst" "$tmp/tactics" >> "$tmp/verified"
+done
 python fit_mates.py <"$tmp/verified"
