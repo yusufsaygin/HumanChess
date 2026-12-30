@@ -1,10 +1,21 @@
 # HumanChess
 
-[Maia‑3 • yöntem, gerçek maç karşılaştırması ve lisanslar](MAIA.md)
+[**Live demo**](https://yusufsaygin.github.io/HumanChess/) · [Maia-3 methodology, validation and licenses](MAIA.md)
 
-Turkish post-game analysis board with Stockfish 17.1 Lite. Serve the repository with
-`python -m http.server 8766 --bind 127.0.0.1` and open http://127.0.0.1:8766/.
-Select Lichess or Chess.com, a speed and a rating. Use **Oyun ekle** for PGN, FEN, profiles or the Opera Game.
+HumanChess is a browser-based chess game review tool. It combines Stockfish 17.1 Lite with the pretrained Maia-3 model to estimate how often players at a selected rating would find a strong move, rather than simply identifying the engine's best move.
+
+- Import a PGN or FEN, or review games from Lichess and Chess.com profiles.
+- Compare the best move and alternatives using rating-conditioned probabilities and move-difficulty labels.
+- Explore move annotations, an evaluation graph, and historical game statistics by rating and time control.
+- Run engine and model inference locally in the browser.
+
+The primary estimate sums the Maia-3 probabilities of moves within five percentage points of the best engine-derived winning chance. Maia-3 does not receive time-control information; Chess.com ratings are approximate inputs to a model trained on Lichess games.
+
+The August and October 2025 validation samples contain 5,000 real Lichess decisions each, with 1,000 per rating group in each sample. The October sample had an average predicted qualifying-move probability of 80.29%, compared with 78.06% observed. These are group averages, not an individual accuracy guarantee. See [MAIA.md](MAIA.md) for methods, limitations, results, and third-party credits.
+
+## Run locally
+
+Serve the repository with `python -m http.server 8766 --bind 127.0.0.1` and open http://127.0.0.1:8766/. Select Lichess or Chess.com, a speed and a rating. Use **Oyun ekle** for PGN, FEN, profiles or the Opera Game.
 
 ## January reference sample (human_stats.json)
 
